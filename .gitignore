@@ -15,9 +15,6 @@ reports/generated/*
 uploads/*
 !uploads/.gitkeep
 
-# Temporary large model ignore
-ai_risk_engine/models/risk_model.pkl
-
 # IDE / OS
 .vscode/
 .idea/
