@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+ENV/
+env/
+.env
+
+# Project specific
+logs/*.log
+reports/generated/*
+uploads/*
+!uploads/.gitkeep
+
+# Temporary large model ignore
+ai_risk_engine/models/risk_model.pkl
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

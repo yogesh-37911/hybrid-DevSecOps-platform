@@ -1,0 +1,367 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — HybridSecOps Platform{% endblock %}
+{% block page_title %}Security Dashboard{% endblock %}
+{% block page_subtitle %}Real-time vulnerability intelligence · AI-powered risk scoring{% endblock %}
+
+{% block content %}
+
+<!-- ── Metric Cards Row ──────────────────────────────────── -->
+<div class="metric-grid mb-4">
+  <!-- Total Vulnerabilities -->
+  <div class="metric-card">
+    <div class="metric-icon" style="background:rgba(67,97,238,0.12);">🔍</div>
+    <div class="metric-value" data-count="{{ stats.total_vulns or 0 }}">{{ stats.total_vulns or 0 }}</div>
+    <div class="metric-label">Total Vulnerabilities</div>
+    <div class="metric-change up"><i class="bi bi-arrow-up-right"></i>Active findings</div>
+  </div>
+
+  <!-- Critical -->
+  <div class="metric-card critical-card">
+    <div class="metric-icon" style="background:rgba(255,45,85,0.12);">🚨</div>
+    <div class="metric-value" style="color:var(--critical)" data-count="{{ stats.critical_vulns or 0 }}">{{ stats.critical_vulns or 0 }}</div>
+    <div class="metric-label">Critical Severity</div>
+    <div class="metric-change up"><i class="bi bi-exclamation-circle"></i>Immediate action required</div>
+  </div>
+
+  <!-- High -->
+  <div class="metric-card high-card">
+    <div class="metric-icon" style="background:rgba(255,107,53,0.12);">⚠️</div>
+    <div class="metric-value" style="color:var(--high)" data-count="{{ stats.high_vulns or 0 }}">{{ stats.high_vulns or 0 }}</div>
+    <div class="metric-label">High Severity</div>
+    <div class="metric-change"><i class="bi bi-clock"></i>Fix within 3 days</div>
+  </div>
+
+  <!-- Open Tickets -->
+  <div class="metric-card">
+    <div class="metric-icon" style="background:rgba(123,47,247,0.12);">🎯</div>
+    <div class="metric-value" data-count="{{ stats.open_tickets or 0 }}">{{ stats.open_tickets or 0 }}</div>
+    <div class="metric-label">Open Tickets</div>
+    <div class="metric-change"><i class="bi bi-ticket"></i>{{ stats.in_progress_tickets or 0 }} in progress</div>
+  </div>
+
+  <!-- Repositories -->
+  <div class="metric-card success-card">
+    <div class="metric-icon" style="background:rgba(48,209,88,0.12);">📁</div>
+    <div class="metric-value" data-count="{{ stats.total_repos or 0 }}">{{ stats.total_repos or 0 }}</div>
+    <div class="metric-label">Repositories</div>
+    <div class="metric-change down"><i class="bi bi-check-circle"></i>Being monitored</div>
+  </div>
+
+  <!-- Risk Score -->
+  <div class="metric-card">
+    <div class="metric-icon" style="background:rgba(0,180,216,0.12);">🤖</div>
+    <div class="metric-value" style="color:var(--accent-cyan)">{{ "%.0f"|format(stats.avg_risk_score or 0) }}</div>
+    <div class="metric-label">Avg AI Risk Score</div>
+    <div class="metric-change"><i class="bi bi-cpu"></i>ML-powered assessment</div>
+  </div>
+</div>
+
+<!-- ── Main Content Grid ─────────────────────────────────── -->
+<div class="grid-2 mb-4">
+
+  <!-- Risk Trend Chart -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title"><i class="bi bi-graph-up"></i> Vulnerability Trend (7 Days)</div>
+      <div class="d-flex gap-2">
+        <span class="badge-severity badge-CRITICAL">CRITICAL</span>
+        <span class="badge-severity badge-HIGH">HIGH</span>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="chart-container">
+        <canvas id="trendChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Source Distribution -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title"><i class="bi bi-pie-chart"></i> Detection by Source</div>
+      <div class="scan-pulse" id="source-live">
+        <span class="spinner" style="width:8px;height:8px;"></span> Live
+      </div>
+    </div>
+    <div class="card-body">
+      <div style="display:grid;grid-template-columns:1fr 180px;gap:1.5rem;align-items:center;">
+        <div>
+          {% set source_data = [
+            ('SAST', 'sast', stats.sast_count or 0, '#4361ee'),
+            ('DAST', 'dast', stats.dast_count or 0, '#7b2ff7'),
+            ('SCA',  'sca',  stats.sca_count  or 0, '#00b4d8'),
+            ('IAST', 'iast', stats.iast_count or 0, '#06d6a0'),
+          ] %}
+          {% set total_src = (stats.sast_count or 0) + (stats.dast_count or 0) + (stats.sca_count or 0) + (stats.iast_count or 0) %}
+          {% for name, cls, count, color in source_data %}
+          <div class="source-stat {{ cls }}" style="margin-bottom:0.6rem;">
+            <span class="source-name">{{ name }}</span>
+            <span class="source-count" style="color:{{ color }}">{{ count }}</span>
+            <div style="flex:1;max-width:120px;">
+              <div class="progress-bar-wrap">
+                <div class="progress-bar-fill" style="width:{{ (count / total_src * 100) if total_src else 0 }}%;background:{{ color }};"></div>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="chart-container-sm" style="height:160px;">
+          <canvas id="sourceChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Second Row ─────────────────────────────────────────── -->
+<div class="grid-2 mb-4">
+
+  <!-- Recent Scans -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title"><i class="bi bi-clock-history"></i> Recent Scans</div>
+      <a href="{{ url_for('repos.repositories') }}" class="btn btn-secondary btn-sm">View All</a>
+    </div>
+    <div class="table-container">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Repository</th>
+            <th>Type</th>
+            <th>Status</th>
+            <th>Risk</th>
+            <th>Findings</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for scan in recent_scans %}
+          <tr>
+            <td class="primary truncate" style="max-width:130px;" title="{{ scan.repo_name or scan.name }}">
+              {{ scan.repo_name or scan.name or 'Unknown' }}
+            </td>
+            <td><span class="badge-source badge-{{ scan.scan_type|upper if scan.scan_type else 'SAST' }}">{{ (scan.scan_type or 'FULL')|upper }}</span></td>
+            <td>
+              <span class="badge-status badge-{{ scan.status or 'running' }}">{{ scan.status or 'running' }}</span>
+            </td>
+            <td>
+              {% set risk = scan.risk_score or 0 %}
+              <span style="color:{% if risk >= 75 %}var(--critical){% elif risk >= 50 %}var(--high){% elif risk >= 25 %}var(--medium){% else %}var(--low){% endif %};font-weight:700;font-family:'JetBrains Mono',monospace;font-size:0.78rem;">
+                {{ "%.0f"|format(risk) }}
+              </span>
+            </td>
+            <td class="mono">{{ scan.total_vulns or 0 }}</td>
+            <td>
+              {% if scan.id %}
+              <a href="{{ url_for('vulns.scan_results', scan_id=scan.id) }}" class="btn btn-secondary btn-sm">
+                <i class="bi bi-eye"></i>
+              </a>
+              {% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="text-center text-muted" style="padding:2rem;">No scans yet. <a href="{{ url_for('repos.repositories') }}" style="color:var(--accent-blue)">Add a repository</a> to get started.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Recent Vulnerabilities -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title"><i class="bi bi-shield-exclamation"></i> Critical Findings</div>
+      <a href="{{ url_for('vulns.vulnerabilities', severity='CRITICAL') }}" class="btn btn-danger btn-sm">
+        <i class="bi bi-exclamation-triangle"></i> View Critical
+      </a>
+    </div>
+    <div class="card-body" style="padding:0;">
+      {% for vuln in recent_vulns %}
+      <a href="{{ url_for('vulns.detail', vuln_id=vuln.id) }}" style="text-decoration:none;display:block;">
+        <div style="padding:0.75rem 1.25rem;border-bottom:1px solid var(--border);transition:var(--transition-fast);" onmouseover="this.style.background='rgba(67,97,238,0.05)'" onmouseout="this.style.background=''">
+          <div style="display:flex;align-items:flex-start;gap:0.75rem;">
+            <span class="badge-severity badge-{{ vuln.severity or 'LOW' }}">{{ vuln.severity or 'LOW' }}</span>
+            <div style="flex:1;min-width:0;">
+              <div class="truncate" style="font-size:0.78rem;font-weight:500;color:var(--text-primary);">{{ vuln.title or 'Unknown' }}</div>
+              <div style="font-size:0.68rem;color:var(--text-muted);margin-top:0.2rem;">
+                <span class="badge-source badge-{{ vuln.source or 'SAST' }}">{{ vuln.source or 'SAST' }}</span>
+                &nbsp;{{ vuln.cwe_id or '' }}&nbsp;·&nbsp;{{ vuln.file_path or '' | truncate(35) }}
+              </div>
+            </div>
+            {% if vuln.ai_risk_score %}
+            <span style="font-size:0.7rem;font-family:'JetBrains Mono',monospace;color:{% if vuln.ai_risk_score >= 0.75 %}var(--critical){% elif vuln.ai_risk_score >= 0.5 %}var(--high){% else %}var(--medium){% endif %};">
+              {{ "%.0f"|format(vuln.ai_risk_score * 100) }}%
+            </span>
+            {% endif %}
+          </div>
+        </div>
+      </a>
+      {% else %}
+      <div class="empty-state">
+        <div class="empty-icon">✅</div>
+        <div class="empty-title">No open vulnerabilities</div>
+        <div class="empty-desc">Run a scan to detect security issues</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<!-- ── Pipeline Status ─────────────────────────────────── -->
+{% if pipeline_runs %}
+<div class="card mb-4">
+  <div class="card-header">
+    <div class="card-title"><i class="bi bi-diagram-3"></i> Recent Pipeline Runs</div>
+    <a href="{{ url_for('cicd.cicd_monitor') }}" class="btn btn-secondary btn-sm">CI/CD Monitor</a>
+  </div>
+  <div class="table-container">
+    <table class="data-table">
+      <thead>
+        <tr><th>Repository</th><th>Pipeline</th><th>Branch</th><th>Status</th><th>Gate</th><th>Risk</th><th>Duration</th><th>When</th></tr>
+      </thead>
+      <tbody>
+        {% for run in pipeline_runs %}
+        <tr onclick="window.location='{{ url_for('cicd.run_detail', run_id=run.id) }}'" style="cursor:pointer;">
+          <td class="primary">{{ run.repo_name or 'Unknown' }}</td>
+          <td>
+            {% if 'github' in (run.pipeline_type or '') %}🐱{% elif 'jenkins' in (run.pipeline_type or '') %}🔧{% else %}🦊{% endif %}
+            {{ run.pipeline_name or run.pipeline_type or 'Pipeline' }}
+          </td>
+          <td class="mono">{{ run.branch or 'main' }}</td>
+          <td><span class="badge-status badge-{{ run.status }}">{{ run.status }}</span></td>
+          <td><span class="badge-status badge-{{ run.security_gate or 'passed' }}">{{ run.security_gate or 'N/A' }}</span></td>
+          <td class="mono" style="color:{% if (run.risk_score or 0) >= 75 %}var(--critical){% elif (run.risk_score or 0) >= 50 %}var(--high){% else %}var(--low){% endif %};">
+            {{ "%.0f"|format(run.risk_score or 0) }}
+          </td>
+          <td class="mono">{{ "%.0f"|format(run.duration_secs or 0) }}s</td>
+          <td class="text-muted" style="font-size:0.7rem;">{{ run.completed_at[:16] if run.completed_at else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<!-- ── OWASP Top 10 Breakdown ─────────────────────────── -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-title"><i class="bi bi-list-ol"></i> OWASP Top 10 Coverage</div>
+    <span class="badge-status badge-info" style="font-size:0.68rem;">2021 Edition</span>
+  </div>
+  <div class="card-body">
+    <div class="grid-2" style="gap:0.75rem;">
+      {% set owasp_cats = [
+        ('A01:2021', 'Broken Access Control', stats.owasp_a01 or 0, '🔓'),
+        ('A02:2021', 'Cryptographic Failures', stats.owasp_a02 or 0, '🔐'),
+        ('A03:2021', 'Injection', stats.owasp_a03 or 0, '💉'),
+        ('A04:2021', 'Insecure Design', stats.owasp_a04 or 0, '📐'),
+        ('A05:2021', 'Security Misconfiguration', stats.owasp_a05 or 0, '⚙️'),
+        ('A06:2021', 'Vulnerable Components', stats.owasp_a06 or 0, '📦'),
+        ('A07:2021', 'Auth & Access Failures', stats.owasp_a07 or 0, '🔑'),
+        ('A08:2021', 'Data Integrity Failures', stats.owasp_a08 or 0, '📋'),
+        ('A09:2021', 'Logging & Monitoring', stats.owasp_a09 or 0, '📊'),
+        ('A10:2021', 'SSRF', stats.owasp_a10 or 0, '🌐'),
+      ] %}
+      {% for code, name, count, icon in owasp_cats %}
+      <div style="display:flex;align-items:center;gap:0.75rem;padding:0.5rem 0.75rem;border-radius:8px;background:rgba(0,0,0,0.15);border:1px solid var(--border);">
+        <span style="font-size:1.1rem;">{{ icon }}</span>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:0.72rem;font-weight:600;color:var(--text-primary);">{{ code }}</div>
+          <div class="truncate" style="font-size:0.65rem;color:var(--text-muted);">{{ name }}</div>
+        </div>
+        <span style="font-weight:700;font-size:0.9rem;color:{% if count >= 5 %}var(--critical){% elif count >= 2 %}var(--high){% elif count >= 1 %}var(--medium){% else %}var(--low){% endif %};">{{ count }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ── Trend Chart ───────────────────────────────────────────
+const trendCtx = document.getElementById('trendChart').getContext('2d');
+new Chart(trendCtx, {
+  type: 'line',
+  data: {
+    labels: {{ trend_labels | tojson }},
+    datasets: [
+      {
+        label: 'Critical',
+        data: {{ trend_critical | tojson }},
+        borderColor: '#ff2d55',
+        backgroundColor: 'rgba(255,45,85,0.08)',
+        borderWidth: 2, fill: true, tension: 0.4,
+        pointBackgroundColor: '#ff2d55', pointRadius: 3,
+      },
+      {
+        label: 'High',
+        data: {{ trend_high | tojson }},
+        borderColor: '#ff6b35',
+        backgroundColor: 'rgba(255,107,53,0.05)',
+        borderWidth: 2, fill: true, tension: 0.4,
+        pointBackgroundColor: '#ff6b35', pointRadius: 3,
+      },
+      {
+        label: 'Total',
+        data: {{ trend_total | tojson }},
+        borderColor: '#4361ee',
+        backgroundColor: 'rgba(67,97,238,0.05)',
+        borderWidth: 2, fill: true, tension: 0.4,
+        pointBackgroundColor: '#4361ee', pointRadius: 3,
+        borderDash: [5,3],
+      },
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    interaction: { intersect: false, mode: 'index' },
+    scales: {
+      x: { grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { maxRotation: 0 } },
+      y: { grid: { color: 'rgba(255,255,255,0.03)' }, beginAtZero: true, ticks: { precision: 0 } }
+    },
+    plugins: { legend: { position: 'top', labels: { padding: 15 } } }
+  }
+});
+
+// ── Source Donut Chart ────────────────────────────────────
+const srcCtx = document.getElementById('sourceChart').getContext('2d');
+new Chart(srcCtx, {
+  type: 'doughnut',
+  data: {
+    labels: ['SAST', 'DAST', 'SCA', 'IAST'],
+    datasets: [{
+      data: [
+        {{ stats.sast_count or 0 }},
+        {{ stats.dast_count or 0 }},
+        {{ stats.sca_count or 0 }},
+        {{ stats.iast_count or 0 }},
+      ],
+      backgroundColor: ['rgba(67,97,238,0.8)', 'rgba(123,47,247,0.8)', 'rgba(0,180,216,0.8)', 'rgba(6,214,160,0.8)'],
+      borderColor: ['#4361ee', '#7b2ff7', '#00b4d8', '#06d6a0'],
+      borderWidth: 2,
+      hoverOffset: 6,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    cutout: '65%',
+    plugins: { legend: { display: false } }
+  }
+});
+
+// ── Live Stats via SSE ────────────────────────────────────
+if (typeof EventSource !== 'undefined') {
+  const evtSrc = new EventSource('/api/stats/live');
+  evtSrc.onmessage = (e) => {
+    try {
+      const d = JSON.parse(e.data);
+      // Update live indicator
+      document.getElementById('live-indicator').style.display = 'flex';
+    } catch(err) {}
+  };
+}
+</script>
+{% endblock %}

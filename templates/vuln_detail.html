@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% block title %}{{ vuln.title or 'Vulnerability' }} — HybridSecOps{% endblock %}
+{% block page_title %}Vulnerability Detail{% endblock %}
+{% block page_subtitle %}{{ vuln.cwe_id or '' }} · {{ vuln.owasp_category or '' }}{% endblock %}
+
+{% block content %}
+<div style="max-width:1000px;">
+
+<!-- ── Header Card ─────────────────────────────────────── -->
+<div class="vuln-detail-header mb-4">
+  <div class="d-flex align-center gap-3 mb-3 flex-wrap">
+    <span class="badge-severity badge-{{ vuln.severity or 'INFO' }}" style="font-size:0.8rem;padding:0.3em 0.85em;">{{ vuln.severity or 'INFO' }}</span>
+    <span class="badge-source badge-{{ vuln.source or 'SAST' }}" style="font-size:0.75rem;">{{ vuln.source or 'SAST' }}</span>
+    <span class="badge-status badge-{{ vuln.status or 'open' }}">{{ (vuln.status or 'open').replace('_',' ').title() }}</span>
+    {% if vuln.is_runtime_confirmed %}
+    <span style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.2em 0.6em;border-radius:4px;background:rgba(6,214,160,0.15);color:#06d6a0;font-size:0.68rem;font-weight:700;">
+      ⚡ RUNTIME CONFIRMED
+    </span>
+    {% endif %}
+    {% if vuln.is_false_positive %}
+    <span style="padding:0.2em 0.6em;border-radius:4px;background:rgba(100,210,255,0.1);color:var(--info);font-size:0.68rem;font-weight:700;">FALSE POSITIVE</span>
+    {% endif %}
+  </div>
+
+  <h2 style="font-size:1.15rem;font-weight:700;color:var(--text-primary);margin-bottom:0.75rem;line-height:1.4;">
+    {{ vuln.title or 'Security Vulnerability' }}
+  </h2>
+
+  <div class="grid-2" style="gap:0.75rem;margin-bottom:1rem;">
+    <div style="padding:0.75rem;background:rgba(0,0,0,0.2);border-radius:8px;">
+      <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:0.3rem;">CVE ID</div>
+      <div style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;color:{% if vuln.cve_id %}var(--accent-cyan){% else %}var(--text-muted){% endif %};">{{ vuln.cve_id or '—' }}</div>
+    </div>
+    <div style="padding:0.75rem;background:rgba(0,0,0,0.2);border-radius:8px;">
+      <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:0.3rem;">CVSS Score</div>
+      <div style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;color:{% if (vuln.cvss_score or 0) >= 9 %}var(--critical){% elif (vuln.cvss_score or 0) >= 7 %}var(--high){% else %}var(--medium){% endif %};">
+        {{ "%.1f"|format(vuln.cvss_score or 0) }}/10.0
+      </div>
+    </div>
+    <div style="padding:0.75rem;background:rgba(0,0,0,0.2);border-radius:8px;">
+      <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:0.3rem;">Location</div>
+      <div style="font-family:'JetBrains Mono',monospace;font-size:0.72rem;color:var(--text-secondary);word-break:break-all;">
+        {{ vuln.file_path or '—' }}{% if vuln.line_number %} : <span style="color:var(--accent-blue);">L{{ vuln.line_number }}</span>{% endif %}
+      </div>
+    </div>
+    <div style="padding:0.75rem;background:rgba(0,0,0,0.2);border-radius:8px;">
+      <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:0.3rem;">Tool</div>
+      <div style="font-size:0.82rem;color:var(--text-secondary);">{{ vuln.tool_name or '—' }}</div>
+    </div>
+  </div>
+
+  <!-- AI Risk Score + Exploit Probability -->
+  <div class="d-flex gap-4 flex-wrap">
+    <div>
+      <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:0.4rem;">AI Risk Score</div>
+      {% set risk_pct = ((vuln.ai_risk_score or 0) * 100) | round %}
+      <div class="d-flex align-center gap-2">
+        <div class="progress-bar-wrap" style="width:120px;height:8px;">
+          <div class="progress-bar-fill" style="width:{{ risk_pct }}%;background:{% if risk_pct >= 75 %}var(--critical){% elif risk_pct >= 50 %}var(--high){% elif risk_pct >= 25 %}var(--medium){% else %}var(--low){% endif %};height:8px;"></div>
+        </div>
+        <span style="font-weight:700;font-family:'JetBrains Mono',monospace;color:{% if risk_pct >= 75 %}var(--critical){% elif risk_pct >= 50 %}var(--high){% else %}var(--low){% endif %};">{{ risk_pct }}%</span>
+      </div>
+    </div>
+    <div>
+      <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:0.4rem;">Exploit Probability</div>
+      {% set expl_pct = ((vuln.ai_exploit_prob or 0) * 100) | round %}
+      <div class="d-flex align-center gap-2">
+        <div class="progress-bar-wrap" style="width:120px;height:8px;">
+          <div class="progress-bar-fill" style="width:{{ expl_pct }}%;background:var(--critical);height:8px;"></div>
+        </div>
+        <span style="font-weight:700;font-family:'JetBrains Mono',monospace;color:var(--high);">{{ expl_pct }}%</span>
+      </div>
+    </div>
+    <div>
+      <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:0.4rem;">Exploitability</div>
+      <span style="font-weight:700;font-size:0.82rem;color:{% if vuln.exploitability == 'CONFIRMED' %}var(--critical){% elif vuln.exploitability == 'LIKELY' %}var(--high){% elif vuln.exploitability == 'POSSIBLE' %}var(--medium){% else %}var(--low){% endif %};">
+        {{ vuln.exploitability or 'UNKNOWN' }}
+      </span>
+    </div>
+  </div>
+</div>
+
+<!-- ── Description + Code ──────────────────────────────── -->
+<div class="grid-2 mb-4" style="gap:1rem;">
+  <div class="card">
+    <div class="card-header"><div class="card-title"><i class="bi bi-file-text"></i> Description</div></div>
+    <div class="card-body">
+      <p style="font-size:0.82rem;color:var(--text-secondary);line-height:1.8;white-space:pre-line;">{{ vuln.description or 'No description available.' }}</p>
+      {% if vuln.owasp_category %}
+      <div style="margin-top:1rem;padding:0.6rem 0.85rem;background:rgba(67,97,238,0.08);border-radius:6px;border-left:3px solid var(--accent-blue);">
+        <div style="font-size:0.65rem;color:var(--text-muted);margin-bottom:0.2rem;">OWASP Classification</div>
+        <div style="font-size:0.78rem;color:var(--accent-blue);font-weight:600;">{{ vuln.owasp_category }}</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if vuln.code_snippet %}
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title"><i class="bi bi-code-slash"></i> Vulnerable Code</div>
+      <span style="font-size:0.65rem;color:var(--text-muted);">Line {{ vuln.line_number or '?' }}</span>
+    </div>
+    <div class="card-body" style="padding:0;">
+      <div class="code-block" style="border-radius:0;border:none;margin:0;">{{ vuln.code_snippet }}</div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- ── Remediation ──────────────────────────────────────── -->
+<div class="card mb-4">
+  <div class="card-header">
+    <div class="card-title"><i class="bi bi-tools"></i> Remediation Guidance</div>
+    <span style="font-size:0.72rem;color:var(--text-muted);">Effort: {{ vuln.remediation_effort or 'MEDIUM' }}</span>
+  </div>
+  <div class="card-body">
+    <p style="font-size:0.82rem;color:var(--text-secondary);line-height:1.8;margin-bottom:1rem;white-space:pre-line;">{{ vuln.remediation_notes or 'Follow OWASP secure coding guidelines for this vulnerability type.' }}</p>
+
+    <div class="d-flex gap-3 flex-wrap">
+      {% if vuln.cwe_id %}
+      <a href="https://cwe.mitre.org/data/definitions/{{ vuln.cwe_id.replace('CWE-','') }}.html" target="_blank" class="btn btn-secondary btn-sm">
+        <i class="bi bi-box-arrow-up-right"></i> CWE Reference
+      </a>
+      {% endif %}
+      {% if vuln.cve_id %}
+      <a href="https://nvd.nist.gov/vuln/detail/{{ vuln.cve_id }}" target="_blank" class="btn btn-secondary btn-sm">
+        <i class="bi bi-shield"></i> NVD Entry
+      </a>
+      {% endif %}
+      <a href="https://owasp.org/www-project-top-ten/" target="_blank" class="btn btn-secondary btn-sm">
+        <i class="bi bi-globe"></i> OWASP Top 10
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- ── Actions ─────────────────────────────────────────── -->
+<div class="card mb-4">
+  <div class="card-header"><div class="card-title"><i class="bi bi-gear"></i> Actions</div></div>
+  <div class="card-body">
+    <div class="d-flex gap-3 flex-wrap">
+      <form method="POST" action="{{ url_for('vulns.update_status', vuln_id=vuln.id) }}" class="d-flex gap-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <select name="status" class="form-control" style="max-width:150px;">
+          <option value="open" {% if vuln.status == 'open' %}selected{% endif %}>Open</option>
+          <option value="in_progress" {% if vuln.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+          <option value="resolved" {% if vuln.status == 'resolved' %}selected{% endif %}>Resolved</option>
+          <option value="accepted" {% if vuln.status == 'accepted' %}selected{% endif %}>Accepted Risk</option>
+        </select>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check"></i> Update Status</button>
+      </form>
+
+      {% if not ticket %}
+      <button class="btn btn-secondary" onclick="createTicket({{ vuln.id }})">
+        <i class="bi bi-ticket"></i> Create Ticket
+      </button>
+      {% else %}
+      <a href="{{ url_for('remediation.detail', ticket_id=ticket.id) }}" class="btn btn-success">
+        <i class="bi bi-ticket-detailed"></i> View Ticket #{{ ticket.id }}
+      </a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% if ticket %}
+<!-- ── Associated Ticket ────────────────────────────────── -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-title"><i class="bi bi-ticket-detailed"></i> Remediation Ticket #{{ ticket.id }}</div>
+    <span class="badge-status badge-{{ ticket.status }}">{{ ticket.status }}</span>
+  </div>
+  <div class="card-body">
+    <div class="grid-2">
+      <div>
+        <div style="font-size:0.65rem;color:var(--text-muted);margin-bottom:0.3rem;">Priority</div>
+        <div style="font-weight:600;">P{{ ticket.priority or 2 }}</div>
+      </div>
+      <div>
+        <div style="font-size:0.65rem;color:var(--text-muted);margin-bottom:0.3rem;">Due Date</div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.78rem;">{{ ticket.due_date[:10] if ticket.due_date else '—' }}</div>
+      </div>
+    </div>
+    {% if ticket.fix_recommendation %}
+    <div style="margin-top:1rem;">
+      <div style="font-size:0.65rem;color:var(--text-muted);margin-bottom:0.4rem;">Fix Recommendation</div>
+      <p style="font-size:0.82rem;color:var(--text-secondary);">{{ ticket.fix_recommendation }}</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function createTicket(vulnId) {
+  fetch(`/api/vulnerabilities/${vulnId}/update`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': CSRF_TOKEN
+    },
+    body: JSON.stringify({})
+  });
+  showFlash('Ticket creation initiated', 'info');
+}
+</script>
+{% endblock %}

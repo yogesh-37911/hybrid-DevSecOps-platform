@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Ticket #{{ ticket.id }} — HybridSecOps{% endblock %}
+{% block page_title %}Remediation Ticket{% endblock %}
+{% block page_subtitle %}{{ ticket.ticket_ref or '#'+ticket.id|string }} · {{ ticket.severity }} Priority{% endblock %}
+
+{% block content %}
+<div style="max-width:900px;">
+
+<!-- Header -->
+<div class="card mb-4" style="border-color:{% if ticket.severity=='CRITICAL' %}rgba(255,45,85,0.3){% elif ticket.severity=='HIGH' %}rgba(255,107,53,0.3){% else %}rgba(67,97,238,0.2){% endif %};">
+  <div class="card-body">
+    <div class="d-flex align-center gap-3 mb-3 flex-wrap">
+      <span class="badge-severity badge-{{ ticket.severity or 'MEDIUM' }}">{{ ticket.severity }}</span>
+      <span class="badge-status badge-{{ ticket.status }}">{{ ticket.status.replace('_',' ').title() }}</span>
+      <span style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;color:var(--accent-blue);">
+        {{ ticket.ticket_ref or '#'+ticket.id|string }}
+      </span>
+      <span style="font-size:0.75rem;font-weight:700;color:{% if ticket.priority==1 %}var(--critical){% elif ticket.priority==2 %}var(--high){% else %}var(--medium){% endif %};">
+        Priority P{{ ticket.priority or 3 }}
+      </span>
+    </div>
+    <h2 style="font-size:1.1rem;font-weight:700;color:var(--text-primary);margin-bottom:0.75rem;">{{ ticket.title }}</h2>
+    <p style="font-size:0.82rem;color:var(--text-secondary);line-height:1.7;">{{ ticket.description or 'No description provided.' }}</p>
+    <div class="grid-2 mt-4" style="gap:0.75rem;">
+      <div style="padding:0.75rem;background:rgba(0,0,0,0.2);border-radius:8px;">
+        <div style="font-size:0.6rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:0.25rem;">Due Date</div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;color:{% if ticket.due_date %}var(--high){% else %}var(--text-muted){% endif %};">
+          {{ ticket.due_date[:10] if ticket.due_date else '—' }}
+        </div>
+      </div>
+      <div style="padding:0.75rem;background:rgba(0,0,0,0.2);border-radius:8px;">
+        <div style="font-size:0.6rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:0.25rem;">Estimated Effort</div>
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;color:var(--text-secondary);">{{ ticket.estimated_hours or 2 }} hours</div>
+      </div>
+      <div style="padding:0.75rem;background:rgba(0,0,0,0.2);border-radius:8px;">
+        <div style="font-size:0.6rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:0.25rem;">Created</div>
+        <div style="font-size:0.75rem;color:var(--text-secondary);">{{ ticket.created_at[:16] if ticket.created_at else '—' }}</div>
+      </div>
+      <div style="padding:0.75rem;background:rgba(0,0,0,0.2);border-radius:8px;">
+        <div style="font-size:0.6rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:0.25rem;">AI Risk Score</div>
+        {% set risk_pct = ((ticket.ai_risk_score or 0) * 100) | round %}
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;font-weight:700;color:{% if risk_pct >= 75 %}var(--critical){% elif risk_pct >= 50 %}var(--high){% else %}var(--low){% endif %};">
+          {{ risk_pct }}%
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Linked Vulnerability -->
+{% if ticket.vuln_title %}
+<div class="card mb-4">
+  <div class="card-header"><div class="card-title"><i class="bi bi-bug"></i> Linked Vulnerability</div></div>
+  <div class="card-body">
+    <div style="display:flex;align-items:flex-start;gap:0.75rem;flex-wrap:wrap;">
+      <span class="badge-source badge-{{ ticket.vuln_source or 'SAST' }}">{{ ticket.vuln_source or 'SAST' }}</span>
+      <div style="flex:1;">
+        <div style="font-weight:600;color:var(--text-primary);margin-bottom:0.3rem;">{{ ticket.vuln_title }}</div>
+        {% if ticket.cwe_id %}
+        <div style="font-size:0.72rem;color:var(--text-muted);">
+          {{ ticket.cwe_id }} · {{ ticket.owasp_category or '' }}
+        </div>
+        {% endif %}
+        {% if ticket.file_path %}
+        <div style="font-family:'JetBrains Mono',monospace;font-size:0.7rem;color:var(--text-muted);margin-top:0.25rem;">
+          {{ ticket.file_path }}{% if ticket.line_number %} : L{{ ticket.line_number }}{% endif %}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% if ticket.code_snippet %}
+    <div style="margin-top:0.85rem;">
+      <div class="code-block">{{ ticket.code_snippet }}</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+<!-- Fix Recommendation -->
+<div class="card mb-4">
+  <div class="card-header"><div class="card-title"><i class="bi bi-tools"></i> Fix Recommendation</div></div>
+  <div class="card-body">
+    <p style="font-size:0.82rem;color:var(--text-secondary);line-height:1.8;white-space:pre-line;margin-bottom:1rem;">
+      {{ ticket.fix_recommendation or 'Follow OWASP secure coding guidelines for this vulnerability class.' }}
+    </p>
+    {% if ticket.fix_code_example %}
+    <div style="margin-bottom:0.5rem;">
+      <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);margin-bottom:0.35rem;">Code Example</div>
+      <div class="code-block">{{ ticket.fix_code_example }}</div>
+    </div>
+    {% endif %}
+    <div class="d-flex gap-2 mt-3 flex-wrap">
+      {% if ticket.cwe_id %}
+      <a href="https://cwe.mitre.org/data/definitions/{{ ticket.cwe_id.replace('CWE-','') }}.html" target="_blank" class="btn btn-secondary btn-sm">
+        <i class="bi bi-box-arrow-up-right"></i> {{ ticket.cwe_id }}
+      </a>
+      {% endif %}
+      {% if ticket.cve_id %}
+      <a href="https://nvd.nist.gov/vuln/detail/{{ ticket.cve_id }}" target="_blank" class="btn btn-secondary btn-sm">
+        <i class="bi bi-shield"></i> {{ ticket.cve_id }}
+      </a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Update Ticket -->
+<div class="card">
+  <div class="card-header"><div class="card-title"><i class="bi bi-pencil"></i> Update Ticket</div></div>
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('remediation.update', ticket_id=ticket.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="grid-2">
+        <div class="form-group">
+          <label class="form-label">Status</label>
+          <select name="status" class="form-control">
+            <option value="open" {% if ticket.status == 'open' %}selected{% endif %}>Open</option>
+            <option value="in_progress" {% if ticket.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+            <option value="closed" {% if ticket.status == 'closed' %}selected{% endif %}>Closed</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Resolution Notes</label>
+          <input type="text" name="resolution_notes" class="form-control"
+                 value="{{ ticket.resolution_notes or '' }}" placeholder="Brief resolution summary...">
+        </div>
+      </div>
+      <div class="d-flex gap-3">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Update Ticket</button>
+        <a href="{{ url_for('remediation.remediation') }}" class="btn btn-secondary">
+          <i class="bi bi-arrow-left"></i> Back to Tickets
+        </a>
+      </div>
+    </form>
+  </div>
+</div>
+
+</div>
+{% endblock %}

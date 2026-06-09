@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Pipeline Run #{{ run.id }} — HybridSecOps{% endblock %}
+{% block page_title %}Pipeline Run #{{ run.id }}{% endblock %}
+{% block page_subtitle %}{{ run.repo_name }} · {{ run.pipeline_name or run.pipeline_type }} · {{ run.branch or 'main' }}{% endblock %}
+
+{% block content %}
+<div style="max-width:900px;">
+
+<!-- Status Banner -->
+<div class="card mb-4" style="border-color:{% if run.security_gate=='passed' %}rgba(48,209,88,0.3){% elif run.security_gate=='failed' %}rgba(255,45,85,0.3){% else %}rgba(67,97,238,0.3){% endif %};">
+  <div class="card-body">
+    <div class="d-flex align-center gap-4 flex-wrap">
+      <div>
+        <div style="font-size:0.6rem;color:var(--text-muted);margin-bottom:0.25rem;">STATUS</div>
+        <span class="badge-status badge-{{ run.status }}">{{ (run.status or 'unknown').upper() }}</span>
+      </div>
+      <div>
+        <div style="font-size:0.6rem;color:var(--text-muted);margin-bottom:0.25rem;">SECURITY GATE</div>
+        <span class="badge-status badge-{{ run.security_gate or 'pending' }}" style="font-size:0.8rem;">
+          {% if run.security_gate == 'passed' %}✅{% elif run.security_gate == 'failed' %}🚫{% else %}⏳{% endif %}
+          {{ (run.security_gate or 'pending').upper() }}
+        </span>
+      </div>
+      <div>
+        <div style="font-size:0.6rem;color:var(--text-muted);margin-bottom:0.25rem;">RISK SCORE</div>
+        <div style="font-size:1.4rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:{% if (run.risk_score or 0)>=75 %}var(--critical){% elif (run.risk_score or 0)>=50 %}var(--high){% else %}var(--low){% endif %};">
+          {{ "%.1f"|format(run.risk_score or 0) }}
+        </div>
+      </div>
+      <div>
+        <div style="font-size:0.6rem;color:var(--text-muted);margin-bottom:0.25rem;">DURATION</div>
+        <div style="font-size:0.85rem;font-family:'JetBrains Mono',monospace;color:var(--text-secondary);">{{ "%.1f"|format(run.duration_secs or 0) }}s</div>
+      </div>
+      <div>
+        <div style="font-size:0.6rem;color:var(--text-muted);margin-bottom:0.25rem;">TRIGGERED BY</div>
+        <div style="font-size:0.75rem;color:var(--text-secondary);">{{ run.triggered_by or 'CI' }}</div>
+      </div>
+      <div style="margin-left:auto;">
+        <a href="{{ url_for('cicd.cicd_monitor') }}" class="btn btn-secondary btn-sm">
+          <i class="bi bi-arrow-left"></i> Back
+        </a>
+      </div>
+    </div>
+    {% if run.gate_reason %}
+    <div class="alert alert-{% if run.security_gate=='failed' %}critical{% else %}success{% endif %} mt-3" style="margin-bottom:0;">
+      <i class="bi bi-info-circle"></i> {{ run.gate_reason }}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Pipeline Details -->
+<div class="grid-2 mb-4">
+  <div class="card">
+    <div class="card-header"><div class="card-title"><i class="bi bi-info-circle"></i> Run Details</div></div>
+    <div class="card-body">
+      {% for label, val in [
+        ('Repository',  run.repo_name or '—'),
+        ('Pipeline',    run.pipeline_name or run.pipeline_type or '—'),
+        ('Run #',       run.run_number or run.id),
+        ('Branch',      run.branch or 'main'),
+        ('Commit',      (run.commit_hash or '—')[:12]),
+        ('Message',     run.commit_msg or '—'),
+        ('Started',     (run.started_at or '')[:16]),
+        ('Completed',   (run.completed_at or 'Still running')[:16]),
+      ] %}
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;padding:0.45rem 0;border-bottom:1px solid var(--border);">
+        <span style="font-size:0.72rem;color:var(--text-muted);flex-shrink:0;margin-right:0.5rem;">{{ label }}</span>
+        <span style="font-size:0.72rem;color:var(--text-primary);text-align:right;font-family:{% if label in ['Commit','Run #'] %}'JetBrains Mono',monospace{% else %}inherit{% endif %};">{{ val }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Pipeline Stages -->
+  <div class="card">
+    <div class="card-header"><div class="card-title"><i class="bi bi-diagram-3"></i> Pipeline Stages</div></div>
+    <div class="card-body" style="padding:0.85rem;">
+      {% set stages = [
+        ('checkout', 'Checkout Code', '📥', run.status),
+        ('sast', 'SAST Analysis', '🔍', run.status),
+        ('sca', 'SCA / Dependency Scan', '📦', run.status),
+        ('dast', 'DAST Scan', '🌐', run.status),
+        ('iast', 'IAST Correlation', '⚡', run.status),
+        ('ai_triage', 'AI Risk Triage', '🤖', run.status),
+        ('gate', 'Security Gate', '🛡️', run.security_gate or run.status),
+        ('deploy', 'Deploy', '🚀', 'passed' if run.security_gate == 'passed' else 'skipped'),
+      ] %}
+      {% for stage_id, stage_name, icon, status in stages %}
+      <div class="pipeline-stage {{ status }}">
+        <span class="stage-icon">{{ icon }}</span>
+        <span class="stage-name">{{ stage_name }}</span>
+        <span class="stage-status-dot {{ status }}"></span>
+        <span class="stage-time">{{ "%.1f"|format((run.duration_secs or 0) / 8) }}s</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<!-- Vulnerability Summary -->
+{% if run.vuln_summary %}
+{% set vuln_data = run.vuln_summary | from_json %}
+<div class="card mb-4">
+  <div class="card-header"><div class="card-title"><i class="bi bi-shield-exclamation"></i> Vulnerability Summary</div></div>
+  <div class="card-body">
+    <div class="grid-4">
+      {% for sev, color in [('critical','var(--critical)'),('high','var(--high)'),('medium','var(--medium)'),('low','var(--low)')] %}
+      <div style="text-align:center;padding:0.75rem;background:rgba(0,0,0,0.15);border-radius:8px;border:1px solid var(--border);">
+        <div style="font-size:1.5rem;font-weight:800;color:{{ color }};">{{ vuln_data.get(sev, 0) }}</div>
+        <div style="font-size:0.65rem;text-transform:uppercase;color:var(--text-muted);margin-top:0.25rem;">{{ sev }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Security Recommendations -->
+<div class="card">
+  <div class="card-header"><div class="card-title"><i class="bi bi-lightbulb"></i> Security Recommendations</div></div>
+  <div class="card-body">
+    {% if run.security_gate == 'failed' %}
+    <div class="alert alert-critical">
+      <i class="bi bi-shield-x"></i>
+      <div>
+        <div style="font-weight:600;margin-bottom:0.25rem;">Pipeline Blocked — Security Gate Failed</div>
+        <div style="font-size:0.78rem;">Resolve all CRITICAL vulnerabilities before merging this branch. Use the Remediation Center to track fixes.</div>
+      </div>
+    </div>
+    <div class="d-flex gap-3 flex-wrap mt-3">
+      <a href="{{ url_for('vulns.vulnerabilities', severity='CRITICAL') }}" class="btn btn-danger">
+        <i class="bi bi-exclamation-triangle"></i> Fix Critical Issues
+      </a>
+      <a href="{{ url_for('remediation.remediation') }}" class="btn btn-secondary">
+        <i class="bi bi-ticket"></i> View Tickets
+      </a>
+    </div>
+    {% else %}
+    <div class="alert alert-success">
+      <i class="bi bi-shield-check"></i>
+      <div>
+        <div style="font-weight:600;margin-bottom:0.25rem;">Security Gate Passed ✅</div>
+        <div style="font-size:0.78rem;">This build meets security thresholds and is cleared for deployment. Continue monitoring for new vulnerabilities.</div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+</div>
+{% endblock %}

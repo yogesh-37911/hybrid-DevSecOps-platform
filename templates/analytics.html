@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}Analytics — HybridSecOps{% endblock %}
+{% block page_title %}Security Analytics{% endblock %}
+{% block page_subtitle %}Risk trends, vulnerability intelligence, and posture tracking{% endblock %}
+
+{% block content %}
+<!-- ── Repo Filter ─────────────────────────────────────── -->
+<div class="card mb-4">
+  <div class="card-body" style="padding:0.85rem 1.25rem;">
+    <form method="GET" class="d-flex align-center gap-3">
+      <select name="repo_id" class="form-control" style="max-width:220px;">
+        <option value="">All Repositories</option>
+        {% for repo in repos %}
+        <option value="{{ repo.id }}" {% if repo_id == repo.id %}selected{% endif %}>{{ repo.name }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-filter"></i> Filter</button>
+    </form>
+  </div>
+</div>
+
+<!-- ── Risk Trend Chart ───────────────────────────────── -->
+<div class="grid-2 mb-4">
+  <div class="card">
+    <div class="card-header"><div class="card-title"><i class="bi bi-graph-up-arrow"></i> AI Risk Score Trend (30 Days)</div></div>
+    <div class="card-body">
+      <div class="chart-container-lg"><canvas id="riskTrendChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title"><i class="bi bi-bar-chart"></i> Vulnerability Count Trend</div></div>
+    <div class="card-body">
+      <div class="chart-container-lg"><canvas id="vulnTrendChart"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Severity Distribution + Top Repos ─────────────── -->
+<div class="grid-2 mb-4">
+  <div class="card">
+    <div class="card-header"><div class="card-title"><i class="bi bi-pie-chart"></i> Severity Distribution</div></div>
+    <div class="card-body">
+      <div class="chart-container"><canvas id="severityChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title"><i class="bi bi-trophy"></i> Top Risk Repositories</div></div>
+    <div class="card-body">
+      {% for repo in top_repos %}
+      <div style="margin-bottom:1rem;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.35rem;">
+          <div style="font-size:0.78rem;font-weight:600;color:var(--text-primary);">{{ repo.name }}</div>
+          <div style="display:flex;align-items:center;gap:0.5rem;">
+            {% if repo.critical %}<span class="badge-severity badge-CRITICAL" style="font-size:0.6rem;">{{ repo.critical }}C</span>{% endif %}
+            {% if repo.high %}<span class="badge-severity badge-HIGH" style="font-size:0.6rem;">{{ repo.high }}H</span>{% endif %}
+            <span style="font-size:0.75rem;font-weight:700;color:{% if repo.risk >= 75 %}var(--critical){% elif repo.risk >= 50 %}var(--high){% else %}var(--medium){% endif %};">{{ "%.0f"|format(repo.risk) }}</span>
+          </div>
+        </div>
+        <div class="progress-bar-wrap" style="height:6px;">
+          <div class="progress-bar-fill" style="width:{{ repo.risk }}%;height:6px;background:{% if repo.risk >= 75 %}var(--critical){% elif repo.risk >= 50 %}var(--high){% elif repo.risk >= 25 %}var(--medium){% else %}var(--low){% endif %};"></div>
+        </div>
+      </div>
+      {% else %}
+      <div class="empty-state"><div class="empty-title">No data available</div></div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<!-- ── Vuln Stats Breakdown ───────────────────────────── -->
+<div class="card mb-4">
+  <div class="card-header"><div class="card-title"><i class="bi bi-table"></i> Detailed Statistics</div></div>
+  <div class="card-body">
+    <div class="grid-4">
+      {% for label, value, color in [
+        ('Total Unique', vuln_stats.total or 0, 'var(--accent-blue)'),
+        ('Critical', vuln_stats.critical or 0, 'var(--critical)'),
+        ('High', vuln_stats.high or 0, 'var(--high)'),
+        ('Medium', vuln_stats.medium or 0, 'var(--medium)'),
+        ('Low', vuln_stats.low or 0, 'var(--low)'),
+        ('Open', vuln_stats.open_count or 0, 'var(--high)'),
+        ('Resolved', vuln_stats.resolved_count or 0, 'var(--low)'),
+        ('Avg Risk Score', "%.1f%%"|format((vuln_stats.avg_risk_score or 0) * 100), 'var(--accent-cyan)'),
+      ] %}
+      <div style="text-align:center;padding:1rem;background:rgba(0,0,0,0.15);border-radius:8px;border:1px solid var(--border);">
+        <div style="font-size:1.4rem;font-weight:800;color:{{ color }};">{{ value }}</div>
+        <div style="font-size:0.65rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;margin-top:0.25rem;">{{ label }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Risk Trend
+const riskCtx = document.getElementById('riskTrendChart').getContext('2d');
+new Chart(riskCtx, {
+  type: 'line',
+  data: {
+    labels: {{ risk_labels | tojson }},
+    datasets: [{
+      label: 'AI Risk Score',
+      data: {{ risk_values | tojson }},
+      borderColor: '#4361ee',
+      backgroundColor: 'rgba(67,97,238,0.1)',
+      borderWidth: 2, fill: true, tension: 0.4,
+      pointBackgroundColor: '#4361ee', pointRadius: 3,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    scales: {
+      x: { grid: { color: 'rgba(255,255,255,0.03)' } },
+      y: { beginAtZero: true, max: 100, grid: { color: 'rgba(255,255,255,0.03)' } }
+    },
+    plugins: { legend: { display: false } }
+  }
+});
+
+// Vuln Count Trend
+const vulnCtx = document.getElementById('vulnTrendChart').getContext('2d');
+new Chart(vulnCtx, {
+  type: 'bar',
+  data: {
+    labels: {{ vuln_labels | tojson }},
+    datasets: [{
+      label: 'Total Vulnerabilities',
+      data: {{ vuln_values | tojson }},
+      backgroundColor: 'rgba(123,47,247,0.7)',
+      borderColor: '#7b2ff7',
+      borderWidth: 1, borderRadius: 4,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    scales: {
+      x: { grid: { color: 'rgba(255,255,255,0.03)' } },
+      y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { precision: 0 } }
+    },
+    plugins: { legend: { display: false } }
+  }
+});
+
+// Severity Donut
+const sevCtx = document.getElementById('severityChart').getContext('2d');
+new Chart(sevCtx, {
+  type: 'doughnut',
+  data: {
+    labels: ['Critical', 'High', 'Medium', 'Low', 'Info'],
+    datasets: [{
+      data: [
+        {{ vuln_stats.critical or 0 }},
+        {{ vuln_stats.high or 0 }},
+        {{ vuln_stats.medium or 0 }},
+        {{ vuln_stats.low or 0 }},
+        {{ vuln_stats.info or 0 }},
+      ],
+      backgroundColor: ['rgba(255,45,85,0.8)', 'rgba(255,107,53,0.8)', 'rgba(255,214,10,0.8)', 'rgba(48,209,88,0.8)', 'rgba(100,210,255,0.8)'],
+      borderColor: ['#ff2d55', '#ff6b35', '#ffd60a', '#30d158', '#64d2ff'],
+      borderWidth: 2, hoverOffset: 8,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    cutout: '60%',
+    plugins: { legend: { position: 'right', labels: { padding: 15 } } }
+  }
+});
+</script>
+{% endblock %}

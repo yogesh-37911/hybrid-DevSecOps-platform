@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Vulnerabilities — HybridSecOps{% endblock %}
+{% block page_title %}Vulnerability Explorer{% endblock %}
+{% block page_subtitle %}AI-prioritized security findings across all sources{% endblock %}
+
+{% block content %}
+<!-- ── Stats Bar ─────────────────────────────────────────── -->
+<div class="metric-grid mb-4" style="grid-template-columns:repeat(5,1fr);">
+  <div class="metric-card"><div class="metric-value" data-count="{{ stats.total or 0 }}">{{ stats.total or 0 }}</div><div class="metric-label">Total</div></div>
+  <div class="metric-card critical-card"><div class="metric-value" style="color:var(--critical)" data-count="{{ stats.critical or 0 }}">{{ stats.critical or 0 }}</div><div class="metric-label">Critical</div></div>
+  <div class="metric-card high-card"><div class="metric-value" style="color:var(--high)" data-count="{{ stats.high or 0 }}">{{ stats.high or 0 }}</div><div class="metric-label">High</div></div>
+  <div class="metric-card"><div class="metric-value" style="color:var(--medium)" data-count="{{ stats.medium or 0 }}">{{ stats.medium or 0 }}</div><div class="metric-label">Medium</div></div>
+  <div class="metric-card success-card"><div class="metric-value" style="color:var(--low)" data-count="{{ stats.low or 0 }}">{{ stats.low or 0 }}</div><div class="metric-label">Low</div></div>
+</div>
+
+<!-- ── Filters ────────────────────────────────────────────── -->
+<div class="card mb-4">
+  <div class="card-body" style="padding:1rem;">
+    <form method="GET" class="d-flex align-center gap-3 flex-wrap">
+      <div style="flex:1;min-width:200px;" class="search-input-wrap">
+        <i class="bi bi-search search-icon"></i>
+        <input type="text" name="q" class="form-control" placeholder="Search vulnerabilities..." value="{{ request.args.get('q', '') }}">
+      </div>
+      <select name="severity" class="form-control" style="max-width:130px;">
+        <option value="">All Severities</option>
+        {% for sev in ['CRITICAL','HIGH','MEDIUM','LOW','INFO'] %}
+        <option value="{{ sev }}" {% if current_filters.severity == sev %}selected{% endif %}>{{ sev }}</option>
+        {% endfor %}
+      </select>
+      <select name="source" class="form-control" style="max-width:120px;">
+        <option value="">All Sources</option>
+        {% for src in ['SAST','DAST','SCA','IAST'] %}
+        <option value="{{ src }}" {% if current_filters.source == src %}selected{% endif %}>{{ src }}</option>
+        {% endfor %}
+      </select>
+      <select name="status" class="form-control" style="max-width:130px;">
+        <option value="open" {% if current_filters.status == 'open' %}selected{% endif %}>Open</option>
+        <option value="in_progress" {% if current_filters.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+        <option value="resolved" {% if current_filters.status == 'resolved' %}selected{% endif %}>Resolved</option>
+        <option value="" {% if not current_filters.status %}selected{% endif %}>All Statuses</option>
+      </select>
+      <select name="repo_id" class="form-control" style="max-width:160px;">
+        <option value="">All Repos</option>
+        {% for repo in repos %}
+        <option value="{{ repo.id }}" {% if current_filters.repo_id == repo.id %}selected{% endif %}>{{ repo.name }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary"><i class="bi bi-funnel"></i> Filter</button>
+      <a href="{{ url_for('vulns.vulnerabilities') }}" class="btn btn-secondary"><i class="bi bi-x"></i> Clear</a>
+    </form>
+  </div>
+</div>
+
+<!-- ── Vulnerability Table ──────────────────────────────── -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-title"><i class="bi bi-shield-exclamation"></i> Findings ({{ vulnerabilities|length }})</div>
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('api.export_sarif', scan_id=0) }}" class="btn btn-secondary btn-sm">
+        <i class="bi bi-download"></i> SARIF
+      </a>
+    </div>
+  </div>
+  <div class="table-container">
+    <table class="data-table" id="vulnTable">
+      <thead>
+        <tr>
+          <th width="40">#</th>
+          <th>Severity</th>
+          <th>Title</th>
+          <th>Source</th>
+          <th>CWE</th>
+          <th>Location</th>
+          <th>AI Risk</th>
+          <th>Exploitability</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for vuln in vulnerabilities %}
+        <tr onclick="window.location='{{ url_for('vulns.detail', vuln_id=vuln.id) }}'" style="cursor:pointer;">
+          <td class="text-muted mono" style="font-size:0.65rem;">{{ loop.index }}</td>
+          <td><span class="badge-severity badge-{{ vuln.severity or 'INFO' }}">{{ vuln.severity or 'INFO' }}</span></td>
+          <td class="primary" style="max-width:280px;">
+            <div class="truncate" title="{{ vuln.title }}">{{ vuln.title or 'Unknown' }}</div>
+            {% if vuln.cve_id %}
+            <div style="font-size:0.65rem;color:var(--accent-cyan);margin-top:0.1rem;">{{ vuln.cve_id }}</div>
+            {% endif %}
+          </td>
+          <td><span class="badge-source badge-{{ vuln.source or 'SAST' }}">{{ vuln.source or 'SAST' }}</span></td>
+          <td class="mono" style="font-size:0.72rem;color:var(--text-secondary);">{{ vuln.cwe_id or '—' }}</td>
+          <td class="mono truncate" style="max-width:150px;font-size:0.7rem;color:var(--text-muted);" title="{{ vuln.file_path }}">
+            {{ vuln.file_path or '—' }}{% if vuln.line_number %}:{{ vuln.line_number }}{% endif %}
+          </td>
+          <td>
+            {% if vuln.ai_risk_score %}
+            {% set risk_pct = (vuln.ai_risk_score * 100) | round %}
+            <div style="display:flex;align-items:center;gap:0.4rem;">
+              <div class="progress-bar-wrap" style="width:50px;">
+                <div class="progress-bar-fill" style="width:{{ risk_pct }}%;background:{% if risk_pct >= 75 %}var(--critical){% elif risk_pct >= 50 %}var(--high){% elif risk_pct >= 25 %}var(--medium){% else %}var(--low){% endif %};"></div>
+              </div>
+              <span class="mono" style="font-size:0.7rem;color:{% if risk_pct >= 75 %}var(--critical){% elif risk_pct >= 50 %}var(--high){% else %}var(--low){% endif %};">{{ risk_pct }}%</span>
+            </div>
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            <span style="font-size:0.7rem;color:{% if vuln.exploitability == 'CONFIRMED' %}var(--critical){% elif vuln.exploitability == 'LIKELY' %}var(--high){% else %}var(--text-muted){% endif %};">
+              {{ vuln.exploitability or 'UNKNOWN' }}
+            </span>
+          </td>
+          <td><span class="badge-status badge-{{ vuln.status or 'open' }}">{{ vuln.status or 'open' }}</span></td>
+          <td onclick="event.stopPropagation()">
+            <a href="{{ url_for('vulns.detail', vuln_id=vuln.id) }}" class="btn btn-secondary btn-sm btn-icon">
+              <i class="bi bi-arrow-right"></i>
+            </a>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="10" style="padding:3rem;text-align:center;">
+            <div class="empty-icon">🛡️</div>
+            <div class="empty-title">No vulnerabilities found</div>
+            <div class="empty-desc text-muted">
+              {% if current_filters.severity or current_filters.source %}Adjust your filters or <a href="{{ url_for('vulns.vulnerabilities') }}" style="color:var(--accent-blue)">clear filters</a>{% else %}Run a scan to detect vulnerabilities{% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}CI/CD Monitor — HybridSecOps{% endblock %}
+{% block page_title %}CI/CD Security Monitor{% endblock %}
+{% block page_subtitle %}Pipeline simulation · Security gate enforcement{% endblock %}
+
+{% block content %}
+<!-- ── Stats ──────────────────────────────────────────────── -->
+<div class="metric-grid mb-4" style="grid-template-columns:repeat(5,1fr);">
+  <div class="metric-card"><div class="metric-value" data-count="{{ stats.total }}">{{ stats.total }}</div><div class="metric-label">Total Runs</div></div>
+  <div class="metric-card success-card"><div class="metric-value" style="color:var(--low)" data-count="{{ stats.passed }}">{{ stats.passed }}</div><div class="metric-label">Passed</div></div>
+  <div class="metric-card critical-card"><div class="metric-value" style="color:var(--critical)" data-count="{{ stats.failed }}">{{ stats.failed }}</div><div class="metric-label">Blocked</div></div>
+  <div class="metric-card"><div class="metric-value" data-count="{{ stats.running }}">{{ stats.running }}</div><div class="metric-label">Running</div></div>
+  <div class="metric-card"><div class="metric-value" style="color:{% if pass_rate >= 80 %}var(--low){% elif pass_rate >= 50 %}var(--medium){% else %}var(--critical){% endif %};">{{ pass_rate }}%</div><div class="metric-label">Pass Rate</div></div>
+</div>
+
+<!-- ── Simulate Pipeline ──────────────────────────────────── -->
+<div class="card mb-4">
+  <div class="card-header">
+    <div class="card-title"><i class="bi bi-diagram-3"></i> Simulate Pipeline Run</div>
+  </div>
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('cicd.simulate_pipeline') }}" id="simulateForm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="d-flex gap-3 flex-wrap align-center">
+        <div style="flex:1;min-width:160px;">
+          <label class="form-label">Repository</label>
+          <select name="repo_id" class="form-control" required>
+            <option value="">— Select repo —</option>
+            {% for repo in repos %}
+            <option value="{{ repo.id }}">{{ repo.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div style="min-width:160px;">
+          <label class="form-label">Pipeline Type</label>
+          <select name="pipeline_type" class="form-control">
+            <option value="github_actions">🐱 GitHub Actions</option>
+            <option value="jenkins">🔧 Jenkins</option>
+            <option value="gitlab_ci">🦊 GitLab CI</option>
+          </select>
+        </div>
+        <div style="min-width:120px;">
+          <label class="form-label">Branch</label>
+          <input type="text" name="branch" class="form-control" value="main" placeholder="main">
+        </div>
+        <div style="flex:1;min-width:200px;">
+          <label class="form-label">Commit Message</label>
+          <input type="text" name="commit_msg" class="form-control" value="feat: implement new security feature" placeholder="Commit message">
+        </div>
+        <div style="margin-top:1.4rem;">
+          <button type="submit" class="btn btn-primary btn-lg" onclick="this.innerHTML='<span class=\'spinner\' style=\'width:16px;height:16px;border-color:rgba(255,255,255,0.3);border-top-color:white;\'></span> Simulating...';this.disabled=true;">
+            <i class="bi bi-play-fill"></i> Run Pipeline
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ── Generate YAML ──────────────────────────────────────── -->
+<div class="card mb-4">
+  <div class="card-header">
+    <div class="card-title"><i class="bi bi-file-code"></i> Generate Pipeline YAML</div>
+  </div>
+  <div class="card-body">
+    <div class="d-flex gap-3 align-center flex-wrap mb-3">
+      <select id="yamlRepo" class="form-control" style="max-width:180px;">
+        {% for repo in repos %}
+        <option value="{{ repo.id }}">{{ repo.name }}</option>
+        {% endfor %}
+      </select>
+      <select id="yamlType" class="form-control" style="max-width:180px;">
+        <option value="github_actions">GitHub Actions</option>
+        <option value="jenkins">Jenkins</option>
+        <option value="gitlab_ci">GitLab CI</option>
+      </select>
+      <button class="btn btn-secondary" onclick="generateYAML()">
+        <i class="bi bi-code-slash"></i> Generate
+      </button>
+      <button class="btn btn-primary" onclick="copyYAML()" id="copyBtn" style="display:none;">
+        <i class="bi bi-clipboard"></i> Copy to Clipboard
+      </button>
+    </div>
+    <div id="yamlOutput" style="display:none;">
+      <div class="code-block" id="yamlContent" style="max-height:350px;font-size:0.7rem;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Pipeline Runs Table ────────────────────────────────── -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-title"><i class="bi bi-clock-history"></i> Pipeline Run History</div>
+  </div>
+  <div class="table-container">
+    <table class="data-table">
+      <thead>
+        <tr><th>Run ID</th><th>Repository</th><th>Pipeline</th><th>Branch</th><th>Status</th><th>Gate</th><th>Risk</th><th>Duration</th><th>Triggered By</th><th>Completed</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for run in pipeline_runs %}
+        <tr style="cursor:pointer;" onclick="window.location='{{ url_for('cicd.run_detail', run_id=run.id) }}'">
+          <td class="mono text-muted" style="font-size:0.7rem;">#{{ run.id }}</td>
+          <td class="primary">{{ run.repo_name or 'Unknown' }}</td>
+          <td>
+            {% if 'github' in (run.pipeline_type or '') %}🐱{% elif 'jenkins' in (run.pipeline_type or '') %}🔧{% else %}🦊{% endif %}
+            {{ run.pipeline_name or run.pipeline_type or '—' }}
+          </td>
+          <td class="mono" style="font-size:0.75rem;">{{ run.branch or 'main' }}</td>
+          <td><span class="badge-status badge-{{ run.status or 'running' }}">{{ (run.status or 'running').upper() }}</span></td>
+          <td><span class="badge-status badge-{{ run.security_gate or 'passed' }}">{{ run.security_gate or '—' }}</span></td>
+          <td class="mono" style="color:{% if (run.risk_score or 0) >= 75 %}var(--critical){% elif (run.risk_score or 0) >= 50 %}var(--high){% else %}var(--low){% endif %};font-weight:700;">
+            {{ "%.0f"|format(run.risk_score or 0) }}
+          </td>
+          <td class="mono">{{ "%.0f"|format(run.duration_secs or 0) }}s</td>
+          <td class="text-muted" style="font-size:0.75rem;">{{ run.triggered_by or 'CI' }}</td>
+          <td class="text-muted" style="font-size:0.68rem;">{{ run.completed_at[:16] if run.completed_at else '—' }}</td>
+          <td onclick="event.stopPropagation()">
+            <a href="{{ url_for('cicd.run_detail', run_id=run.id) }}" class="btn btn-secondary btn-sm btn-icon">
+              <i class="bi bi-arrow-right"></i>
+            </a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="11" style="padding:3rem;text-align:center;">
+          <div class="empty-icon">⚙️</div>
+          <div class="empty-title">No pipeline runs yet</div>
+          <div class="empty-desc">Simulate a pipeline run above to get started.</div>
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function generateYAML() {
+  const repoId  = document.getElementById('yamlRepo').value;
+  const pType   = document.getElementById('yamlType').value;
+  const form    = new FormData();
+  form.append('repo_id', repoId);
+  form.append('pipeline_type', pType);
+  form.append('csrf_token', document.querySelector('input[name=csrf_token]')?.value || '');
+
+  const resp = await fetch('{{ url_for("cicd.generate_yaml") }}', { method: 'POST', body: form });
+  const data = await resp.json();
+
+  const out = document.getElementById('yamlOutput');
+  const content = document.getElementById('yamlContent');
+  content.textContent = data.content;
+  out.style.display = 'block';
+  document.getElementById('copyBtn').style.display = 'inline-flex';
+  document.getElementById('copyBtn').dataset.content = data.content;
+  document.getElementById('copyBtn').dataset.filename = data.filename;
+}
+
+function copyYAML() {
+  const content = document.getElementById('copyBtn').dataset.content;
+  navigator.clipboard.writeText(content).then(() => {
+    showFlash('YAML copied to clipboard!', 'success');
+  });
+}
+</script>
+{% endblock %}

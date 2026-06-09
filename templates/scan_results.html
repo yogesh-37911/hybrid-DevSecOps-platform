@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Scan Results — HybridSecOps{% endblock %}
+{% block page_title %}Scan Results{% endblock %}
+{% block page_subtitle %}{{ scan.scan_type|upper }} scan · {{ repo.name if repo else 'Unknown' }} · {{ scan.branch or 'main' }}{% endblock %}
+
+{% block content %}
+<!-- Status Bar -->
+<div class="card mb-4" style="border-color:{% if scan.status == 'completed' %}rgba(48,209,88,0.3){% elif scan.status == 'failed' %}rgba(255,45,85,0.3){% else %}rgba(67,97,238,0.3){% endif %};">
+  <div class="card-body">
+    <div class="d-flex align-center gap-4 flex-wrap">
+      <div>
+        <div style="font-size:0.65rem;color:var(--text-muted);margin-bottom:0.25rem;">STATUS</div>
+        <span class="badge-status badge-{{ scan.status }}">{{ (scan.status or 'running').upper() }}</span>
+      </div>
+      <div>
+        <div style="font-size:0.65rem;color:var(--text-muted);margin-bottom:0.25rem;">RISK SCORE</div>
+        <div style="font-size:1.2rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:{% if (scan.risk_score or 0) >= 75 %}var(--critical){% elif (scan.risk_score or 0) >= 50 %}var(--high){% else %}var(--low){% endif %};">{{ "%.1f"|format(scan.risk_score or 0) }}</div>
+      </div>
+      <div>
+        <div style="font-size:0.65rem;color:var(--text-muted);margin-bottom:0.25rem;">DURATION</div>
+        <div style="font-size:0.82rem;font-family:'JetBrains Mono',monospace;color:var(--text-secondary);">{{ "%.1f"|format(scan.duration_secs or 0) }}s</div>
+      </div>
+      <div>
+        <div style="font-size:0.65rem;color:var(--text-muted);margin-bottom:0.25rem;">COMPLETED</div>
+        <div style="font-size:0.75rem;color:var(--text-secondary);">{{ scan.completed_at[:16] if scan.completed_at else 'Running...' }}</div>
+      </div>
+      <div class="d-flex gap-2" style="margin-left:auto;">
+        <a href="{{ url_for('api.export_sarif', scan_id=scan.id) }}" class="btn btn-secondary btn-sm"><i class="bi bi-download"></i> SARIF</a>
+        <a href="{{ url_for('repos.detail', repo_id=scan.repository_id) }}" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-left"></i> Back</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Severity Cards -->
+<div class="metric-grid mb-4" style="grid-template-columns:repeat(5,1fr);">
+  <div class="metric-card critical-card"><div class="metric-value" style="color:var(--critical)" data-count="{{ scan.critical_count or 0 }}">{{ scan.critical_count or 0 }}</div><div class="metric-label">Critical</div></div>
+  <div class="metric-card high-card"><div class="metric-value" style="color:var(--high)" data-count="{{ scan.high_count or 0 }}">{{ scan.high_count or 0 }}</div><div class="metric-label">High</div></div>
+  <div class="metric-card"><div class="metric-value" style="color:var(--medium)" data-count="{{ scan.medium_count or 0 }}">{{ scan.medium_count or 0 }}</div><div class="metric-label">Medium</div></div>
+  <div class="metric-card"><div class="metric-value" style="color:var(--low)" data-count="{{ scan.low_count or 0 }}">{{ scan.low_count or 0 }}</div><div class="metric-label">Low</div></div>
+  <div class="metric-card"><div class="metric-value" data-count="{{ scan.total_vulns or 0 }}">{{ scan.total_vulns or 0 }}</div><div class="metric-label">Total</div></div>
+</div>
+
+<!-- Vulnerabilities Table -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-title"><i class="bi bi-shield-exclamation"></i> Findings ({{ vulnerabilities|length }})</div>
+    <div class="d-flex gap-2">
+      {% for src in ['SAST','DAST','SCA','IAST'] %}
+      {% set count = vulnerabilities | selectattr('source', 'eq', src) | list | length %}
+      {% if count %}<span class="badge-source badge-{{ src }}">{{ src }}: {{ count }}</span>{% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  <div class="table-container">
+    <table class="data-table">
+      <thead>
+        <tr><th>Sev.</th><th>Title</th><th>Source</th><th>CWE</th><th>Location</th><th>AI Risk</th><th>Exploit</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for vuln in vulnerabilities %}
+        <tr style="cursor:pointer;" onclick="window.location='{{ url_for('vulns.detail', vuln_id=vuln.id) }}'">
+          <td><span class="badge-severity badge-{{ vuln.severity or 'INFO' }}">{{ vuln.severity or 'INFO' }}</span></td>
+          <td class="primary truncate" style="max-width:260px;" title="{{ vuln.title }}">{{ vuln.title or 'Unknown' }}</td>
+          <td><span class="badge-source badge-{{ vuln.source or 'SAST' }}">{{ vuln.source or 'SAST' }}</span></td>
+          <td class="mono" style="font-size:0.72rem;color:var(--text-secondary);">{{ vuln.cwe_id or '—' }}</td>
+          <td class="mono truncate" style="max-width:140px;font-size:0.7rem;color:var(--text-muted);" title="{{ vuln.file_path }}">
+            {{ vuln.file_path or '—' }}{% if vuln.line_number %}:{{ vuln.line_number }}{% endif %}
+          </td>
+          <td>
+            {% set pct = ((vuln.ai_risk_score or 0) * 100) | round %}
+            <span class="mono" style="font-size:0.75rem;color:{% if pct >= 75 %}var(--critical){% elif pct >= 50 %}var(--high){% else %}var(--low){% endif %};font-weight:700;">{{ pct }}%</span>
+          </td>
+          <td style="font-size:0.72rem;color:{% if vuln.exploitability == 'CONFIRMED' %}var(--critical){% elif vuln.exploitability == 'LIKELY' %}var(--high){% else %}var(--text-muted){% endif %};">
+            {{ vuln.exploitability or '—' }}
+          </td>
+          <td onclick="event.stopPropagation()">
+            <a href="{{ url_for('vulns.detail', vuln_id=vuln.id) }}" class="btn btn-secondary btn-sm btn-icon"><i class="bi bi-arrow-right"></i></a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" style="padding:3rem;text-align:center;">
+          {% if scan.status == 'running' %}
+          <div class="scan-pulse" style="justify-content:center;margin-bottom:1rem;">
+            <span class="spinner" style="width:12px;height:12px;"></span> Scan in progress...
+          </div>
+          <div style="font-size:0.78rem;color:var(--text-muted);">Results will appear here as the scan runs. Refresh in a few seconds.</div>
+          {% else %}
+          <div class="empty-icon">🎉</div>
+          <div class="empty-title">No vulnerabilities found!</div>
+          <div class="empty-desc">This scan found no security issues.</div>
+          {% endif %}
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if scan.status == 'running' %}
+<script>
+// Poll for scan completion
+const scanId = {{ scan.id }};
+const timer = pollScanStatus(scanId, (data) => {
+  showFlash('Scan completed! Refreshing results...', 'success');
+  setTimeout(() => location.reload(), 1500);
+});
+</script>
+{% endif %}
+{% endblock %}

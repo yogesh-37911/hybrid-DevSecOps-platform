@@ -1,0 +1,98 @@
+# ============================================================
+# Static + Dynamic Hybrid Analyzer for Secure CI/CD Pipelines
+# Requirements File
+# ============================================================
+
+# Core Web Framework
+Flask>=3.0.3
+Flask-Login==0.6.3
+Flask-WTF==1.2.1
+Flask-Limiter==3.8.0
+Werkzeug>=3.0.3
+
+# Security & Authentication
+bcrypt==4.2.0
+cryptography>=43.0.1
+PyJWT==2.9.0
+itsdangerous==2.2.0
+
+# Database
+SQLAlchemy==2.0.36
+
+# AI/ML
+scikit-learn==1.5.2; python_version < '3.14'
+xgboost==2.1.3; python_version < '3.14'
+numpy==1.26.4; python_version < '3.14'
+pandas==2.2.3; python_version < '3.14'
+scipy==1.14.1; python_version < '3.14'
+joblib==1.4.2; python_version < '3.14'
+
+# NLP
+nltk==3.9.1
+
+# SAST Tools
+bandit==1.7.10
+semgrep==1.90.0; platform_system != "Windows"
+
+# SCA Tools
+safety>=3.2.9
+pip-audit>=2.7.3
+
+# Report Generation
+reportlab==4.2.5
+WeasyPrint==62.3; platform_system != "Windows"
+Pillow>=10.4.0
+# HTTP & API
+requests==2.32.3
+urllib3==2.2.3
+
+# Data Processing
+python-dateutil==2.9.0.post0
+
+# Utilities
+python-dotenv==1.0.1
+click==8.1.7
+rich==13.9.4
+colorama==0.4.6
+
+# YAML/JSON
+PyYAML==6.0.2
+jsonschema==4.23.0
+
+# Async/Concurrent
+celery==5.4.0; platform_system != "Windows"
+redis==5.2.1; platform_system != "Windows"
+
+# CSV/Excel
+openpyxl==3.1.5
+xlsxwriter==3.2.0
+
+# Template Engine
+Jinja2==3.1.4
+MarkupSafe==3.0.2
+
+# Testing
+pytest==8.3.3
+pytest-flask==1.3.0
+
+# Logging
+structlog==24.4.0
+
+# Network/Web Testing
+httpx==0.27.2
+
+# Type hints support
+typing-extensions>=4.12.2
+
+# AST Analysis
+astroid==3.3.6
+pyflakes==3.2.0
+pylint==3.3.2
+
+# Package metadata
+packaging==24.1
+importlib-metadata==8.5.0
+
+# SARIF support
+sarif-tools==1.0.0
+pydantic>=2.13.4

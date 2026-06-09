@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Settings — HybridSecOps{% endblock %}
+{% block page_title %}Platform Settings{% endblock %}
+{% block page_subtitle %}Configuration, user management, and audit logs{% endblock %}
+
+{% block content %}
+<div class="grid-2 mb-4">
+  <!-- Platform Config -->
+  <div class="card">
+    <div class="card-header"><div class="card-title"><i class="bi bi-sliders"></i> Security Gate Configuration</div></div>
+    <div class="card-body">
+      <div style="display:grid;gap:0.75rem;">
+        {% for label, val, desc in [
+          ('Risk Threshold', config.RISK_THRESHOLD, 'Pipeline blocks when AI risk score exceeds this'),
+          ('Critical Threshold', config.CRITICAL_THRESH, 'Max critical vulns before blocking build'),
+          ('High Threshold', config.HIGH_THRESH, 'Max high vulns before blocking build'),
+          ('Scan Timeout (s)', config.SCAN_TIMEOUT, 'Maximum scan duration in seconds'),
+        ] %}
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:0.75rem;background:rgba(0,0,0,0.15);border-radius:8px;border:1px solid var(--border);">
+          <div>
+            <div style="font-size:0.78rem;font-weight:600;color:var(--text-primary);">{{ label }}</div>
+            <div style="font-size:0.65rem;color:var(--text-muted);">{{ desc }}</div>
+          </div>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:1rem;font-weight:700;color:var(--accent-blue);">{{ val }}</div>
+        </div>
+        {% endfor %}
+      </div>
+      <div style="margin-top:1rem;padding:0.75rem;background:rgba(67,97,238,0.05);border-radius:8px;border:1px solid rgba(67,97,238,0.2);">
+        <div style="font-size:0.7rem;color:var(--text-muted);">
+          <i class="bi bi-info-circle"></i> Configure thresholds via environment variables or config.py
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Platform Info -->
+  <div class="card">
+    <div class="card-header"><div class="card-title"><i class="bi bi-info-circle"></i> Platform Information</div></div>
+    <div class="card-body">
+      {% for label, val in [
+        ('Application', config.APP_NAME),
+        ('Version', config.VERSION),
+        ('Python Framework', 'Flask'),
+        ('Database', 'SQLite 3 (WAL Mode)'),
+        ('SAST Engines', 'Bandit + Semgrep'),
+        ('SCA Engines', 'Safety + pip-audit + CVE DB'),
+        ('DAST Engine', 'OWASP ZAP Simulated'),
+        ('AI Engine', 'RandomForest + XGBoost'),
+      ] %}
+      <div style="display:flex;justify-content:space-between;padding:0.45rem 0;border-bottom:1px solid var(--border);">
+        <span style="font-size:0.75rem;color:var(--text-muted);">{{ label }}</span>
+        <span style="font-size:0.75rem;color:var(--text-primary);font-weight:500;">{{ val }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+{% if current_user.is_admin() %}
+<!-- Users Management -->
+<div class="card mb-4">
+  <div class="card-header">
+    <div class="card-title"><i class="bi bi-people"></i> User Management</div>
+    <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-sm"><i class="bi bi-person-plus"></i> Add User</a>
+  </div>
+  <div class="table-container">
+    <table class="data-table">
+      <thead><tr><th>ID</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Last Login</th><th>Logins</th></tr></thead>
+      <tbody>
+        {% for user in users %}
+        <tr>
+          <td class="mono text-muted">{{ user.id }}</td>
+          <td class="primary">
+            <div style="display:flex;align-items:center;gap:0.5rem;">
+              <div style="width:24px;height:24px;border-radius:50%;background:var(--accent-grad);display:flex;align-items:center;justify-content:center;font-size:0.65rem;font-weight:700;color:white;">{{ user.username[0].upper() }}</div>
+              {{ user.username }}
+            </div>
+          </td>
+          <td class="text-secondary">{{ user.email }}</td>
+          <td><span class="badge-status badge-{% if user.role == 'admin' %}open{% else %}passed{% endif %}">{{ user.role }}</span></td>
+          <td><span class="badge-status badge-{% if user.is_active %}passed{% else %}failed{% endif %}">{{ 'Active' if user.is_active else 'Inactive' }}</span></td>
+          <td class="text-muted mono" style="font-size:0.7rem;">{{ user.last_login[:16] if user.last_login else '—' }}</td>
+          <td class="mono">{{ user.login_count or 0 }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Audit Logs -->
+<div class="card">
+  <div class="card-header"><div class="card-title"><i class="bi bi-journal-text"></i> Audit Log</div></div>
+  <div class="table-container">
+    <table class="data-table">
+      <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Resource</th><th>IP</th></tr></thead>
+      <tbody>
+        {% for log in audit_logs %}
+        <tr>
+          <td class="mono text-muted" style="font-size:0.68rem;">{{ log.created_at[:16] if log.created_at else '—' }}</td>
+          <td style="font-size:0.75rem;font-weight:500;">{{ log.username or 'system' }}</td>
+          <td class="mono" style="font-size:0.72rem;color:var(--accent-blue);">{{ log.action }}</td>
+          <td class="text-muted" style="font-size:0.72rem;">{{ log.resource or '—' }}{{ (' #'+log.resource_id|string) if log.resource_id else '' }}</td>
+          <td class="mono text-muted" style="font-size:0.68rem;">{{ log.ip_address or '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" style="padding:2rem;text-align:center;color:var(--text-muted);">No audit logs yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

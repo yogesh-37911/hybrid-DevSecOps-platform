@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Error 500 — HybridSecOps{% endblock %}
+{% block page_title %}Server Error{% endblock %}
+
+{% block content %}
+<div style="text-align:center;padding:4rem 2rem;">
+  <div style="font-size:4rem;margin-bottom:1rem;">⚠️</div>
+  <h1 style="font-size:4rem;font-weight:900;color:var(--critical);margin-bottom:0.5rem;">500</h1>
+  <p style="font-size:1rem;color:var(--text-muted);margin-bottom:2rem;">An internal server error occurred. The issue has been logged.</p>
+  <a href="{{ url_for('main.dashboard') }}" class="btn btn-primary btn-lg">
+    <i class="bi bi-arrow-left"></i> Back to Dashboard
+  </a>
+</div>
+{% endblock %}

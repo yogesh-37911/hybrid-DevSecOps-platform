@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}{{ repo.name }} — HybridSecOps{% endblock %}
+{% block page_title %}{{ repo.name }}{% endblock %}
+{% block page_subtitle %}{{ repo.language }} · {{ repo.framework }} · {{ repo.team or 'No team' }}{% endblock %}
+
+{% block content %}
+<div class="grid-2 mb-4">
+  <div class="card">
+    <div class="card-header"><div class="card-title"><i class="bi bi-info-circle"></i> Repository Details</div>
+      {% if repo.is_critical %}<span class="badge-severity badge-CRITICAL" style="font-size:0.65rem;">CRITICAL SERVICE</span>{% endif %}
+    </div>
+    <div class="card-body">
+      {% for label, val in [
+        ('URL', repo.repo_url or '—'), ('Platform', repo.repo_type or 'github'),
+        ('Language', repo.language or '—'), ('Framework', repo.framework or '—'),
+        ('Team', repo.team or '—'), ('Added', (repo.created_at or '')[:10]),
+      ] %}
+      <div style="display:flex;justify-content:space-between;padding:0.45rem 0;border-bottom:1px solid var(--border);">
+        <span style="font-size:0.72rem;color:var(--text-muted);">{{ label }}</span>
+        <span style="font-size:0.72rem;color:var(--text-primary);">{{ val }}</span>
+      </div>
+      {% endfor %}
+      <div style="margin-top:1.25rem;">
+        <div style="font-size:0.65rem;color:var(--text-muted);margin-bottom:0.4rem;">AI RISK SCORE</div>
+        {% set risk = repo.risk_score or 0 %}
+        <div style="font-size:2rem;font-weight:800;color:{% if risk >= 75 %}var(--critical){% elif risk >= 50 %}var(--high){% else %}var(--low){% endif %};">{{ "%.1f"|format(risk) }}/100</div>
+        <div class="progress-bar-wrap" style="height:8px;margin-top:0.4rem;">
+          <div class="progress-bar-fill" style="width:{{ risk }}%;height:8px;background:{% if risk >= 75 %}var(--critical){% elif risk >= 50 %}var(--high){% elif risk >= 25 %}var(--medium){% else %}var(--low){% endif %};"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title"><i class="bi bi-play-circle"></i> Trigger New Scan</div></div>
+    <div class="card-body">
+      <form method="POST" action="{{ url_for('repos.trigger_scan', repo_id=repo.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-group">
+          <label class="form-label">Scan Type</label>
+          <select name="scan_type" class="form-control">
+            <option value="full">🔒 Full (SAST+DAST+SCA+IAST+AI)</option>
+            <option value="sast">🔍 SAST Only (Static Analysis)</option>
+            <option value="sca">📦 SCA Only (Dependencies)</option>
+            <option value="dast">🌐 DAST Only (Dynamic)</option>
+            <option value="quick">⚡ Quick Scan</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Target URL (optional for DAST)</label>
+          <input type="url" name="target_url" class="form-control" placeholder="http://localhost:5000">
+        </div>
+        <button type="submit" class="btn btn-primary w-100">
+          <i class="bi bi-play-fill"></i> Start Scan
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Vuln Stats -->
+<div class="metric-grid mb-4" style="grid-template-columns:repeat(5,1fr);">
+  <div class="metric-card"><div class="metric-value" data-count="{{ stats.total or 0 }}">{{ stats.total or 0 }}</div><div class="metric-label">Total Vulns</div></div>
+  <div class="metric-card critical-card"><div class="metric-value" style="color:var(--critical)" data-count="{{ stats.critical or 0 }}">{{ stats.critical or 0 }}</div><div class="metric-label">Critical</div></div>
+  <div class="metric-card high-card"><div class="metric-value" style="color:var(--high)" data-count="{{ stats.high or 0 }}">{{ stats.high or 0 }}</div><div class="metric-label">High</div></div>
+  <div class="metric-card"><div class="metric-value" style="color:var(--medium)" data-count="{{ stats.medium or 0 }}">{{ stats.medium or 0 }}</div><div class="metric-label">Medium</div></div>
+  <div class="metric-card success-card"><div class="metric-value" style="color:var(--low)" data-count="{{ stats.low or 0 }}">{{ stats.low or 0 }}</div><div class="metric-label">Low</div></div>
+</div>
+
+<!-- Scan History -->
+<div class="card">
+  <div class="card-header"><div class="card-title"><i class="bi bi-clock-history"></i> Scan History</div></div>
+  <div class="table-container">
+    <table class="data-table">
+      <thead><tr><th>ID</th><th>Type</th><th>Status</th><th>Risk</th><th>Findings</th><th>Duration</th><th>Started</th><th></th></tr></thead>
+      <tbody>
+        {% for scan in scans %}
+        <tr style="cursor:pointer;" onclick="window.location='{{ url_for('vulns.scan_results', scan_id=scan.id) }}'">
+          <td class="mono text-muted">#{{ scan.id }}</td>
+          <td><span class="badge-source badge-{{ scan.scan_type|upper if scan.scan_type else 'SAST' }}">{{ (scan.scan_type or 'FULL')|upper }}</span></td>
+          <td><span class="badge-status badge-{{ scan.status or 'running' }}">{{ scan.status or 'running' }}</span></td>
+          <td class="mono" style="font-weight:700;color:{% if (scan.risk_score or 0) >= 75 %}var(--critical){% elif (scan.risk_score or 0) >= 50 %}var(--high){% else %}var(--low){% endif %};">{{ "%.1f"|format(scan.risk_score or 0) }}</td>
+          <td class="mono">{{ scan.total_vulns or 0 }}</td>
+          <td class="mono">{{ "%.1f"|format(scan.duration_secs or 0) }}s</td>
+          <td class="text-muted" style="font-size:0.7rem;">{{ scan.started_at[:16] if scan.started_at else '—' }}</td>
+          <td onclick="event.stopPropagation()"><a href="{{ url_for('vulns.scan_results', scan_id=scan.id) }}" class="btn btn-secondary btn-sm btn-icon"><i class="bi bi-arrow-right"></i></a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" style="padding:2rem;text-align:center;color:var(--text-muted);">No scans yet. Trigger one above.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

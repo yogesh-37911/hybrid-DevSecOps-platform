@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="HybridSecOps Platform — AI-driven SAST+DAST+SCA+IAST vulnerability management">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}HybridSecOps Platform{% endblock %}</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+  <!-- Bootstrap 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- Bootstrap Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+
+<!-- ── Sidebar ─────────────────────────────────────────── -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-header">
+    <div class="sidebar-logo">🛡️</div>
+    <div>
+      <div class="sidebar-title">HybridSecOps</div>
+      <div class="sidebar-subtitle">v{{ version }} · DevSecOps Platform</div>
+    </div>
+  </div>
+
+  <nav class="sidebar-nav">
+    <div class="nav-section-label">Core</div>
+
+    <a href="{{ url_for('main.dashboard') }}" class="nav-item {% if request.endpoint == 'main.dashboard' %}active{% endif %}" id="nav-dashboard">
+      <span class="nav-icon">📊</span>
+      <span>Dashboard</span>
+      {% if stats.critical_vulns and stats.critical_vulns > 0 %}
+      <span class="nav-badge critical">{{ stats.critical_vulns }}</span>
+      {% endif %}
+    </a>
+
+    <a href="{{ url_for('repos.repositories') }}" class="nav-item {% if 'repos' in request.endpoint %}active{% endif %}" id="nav-repos">
+      <span class="nav-icon">📁</span>
+      <span>Repositories</span>
+      <span class="nav-badge info">{{ stats.total_repos or 0 }}</span>
+    </a>
+
+    <div class="nav-section-label">Security Analysis</div>
+
+    <a href="{{ url_for('vulns.vulnerabilities') }}" class="nav-item {% if 'vulns' in request.endpoint %}active{% endif %}" id="nav-vulns">
+      <span class="nav-icon">🔍</span>
+      <span>Vulnerabilities</span>
+      {% if stats.total_vulns %}
+      <span class="nav-badge info">{{ stats.total_vulns }}</span>
+      {% endif %}
+    </a>
+
+    <a href="{{ url_for('remediation.remediation') }}" class="nav-item {% if 'remediation' in request.endpoint %}active{% endif %}" id="nav-remediation">
+      <span class="nav-icon">🎯</span>
+      <span>Remediation</span>
+      {% if stats.open_tickets %}
+      <span class="nav-badge critical">{{ stats.open_tickets }}</span>
+      {% endif %}
+    </a>
+
+    <a href="{{ url_for('sbom.sbom_explorer') }}" class="nav-item {% if 'sbom' in request.endpoint %}active{% endif %}" id="nav-sbom">
+      <span class="nav-icon">📦</span>
+      <span>SBOM Explorer</span>
+    </a>
+
+    <div class="nav-section-label">Operations</div>
+
+    <a href="{{ url_for('cicd.cicd_monitor') }}" class="nav-item {% if 'cicd' in request.endpoint %}active{% endif %}" id="nav-cicd">
+      <span class="nav-icon">⚙️</span>
+      <span>CI/CD Monitor</span>
+    </a>
+
+    <a href="{{ url_for('analytics.analytics') }}" class="nav-item {% if 'analytics' in request.endpoint %}active{% endif %}" id="nav-analytics">
+      <span class="nav-icon">📈</span>
+      <span>Analytics</span>
+    </a>
+
+    <div class="nav-section-label">System</div>
+
+    <a href="{{ url_for('settings_bp.settings') }}" class="nav-item {% if 'settings' in request.endpoint %}active{% endif %}" id="nav-settings">
+      <span class="nav-icon">⚙️</span>
+      <span>Settings</span>
+    </a>
+
+    <a href="{{ url_for('auth.logout') }}" class="nav-item" id="nav-logout">
+      <span class="nav-icon">🚪</span>
+      <span>Logout</span>
+    </a>
+  </nav>
+
+  <div class="sidebar-footer">
+    <div class="user-card">
+      <div class="user-avatar">{{ current_user.username[0].upper() if current_user.is_authenticated else 'U' }}</div>
+      <div>
+        <div class="user-name">{{ current_user.username if current_user.is_authenticated else 'Guest' }}</div>
+        <div class="user-role">{{ (current_user.role or 'viewer').title() }}</div>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<!-- ── Main Content ────────────────────────────────────── -->
+<div class="main-content">
+  <!-- Top Navigation -->
+  <header class="topnav">
+    <div class="topnav-left">
+      <button class="btn btn-icon btn-secondary" id="sidebar-toggle" title="Toggle sidebar">
+        <i class="bi bi-list"></i>
+      </button>
+      <div>
+        <div class="page-title">{% block page_title %}Dashboard{% endblock %}</div>
+        <span class="page-subtitle">{% block page_subtitle %}{% endblock %}</span>
+      </div>
+    </div>
+    <div class="topnav-right">
+      <!-- Live scan indicator -->
+      <div class="scan-pulse" id="live-indicator" style="display:none">
+        <span class="spinner" style="width:10px;height:10px;"></span>
+        Scanning
+      </div>
+      <!-- Quick scan button -->
+      <button class="btn btn-secondary btn-sm" onclick="window.location='{{ url_for('repos.repositories') }}'">
+        <i class="bi bi-play-fill"></i> New Scan
+      </button>
+      <!-- Report button -->
+      <button class="btn btn-primary btn-sm" onclick="generateReport()">
+        <i class="bi bi-file-earmark-text"></i> Report
+      </button>
+      <!-- Notifications -->
+      <button class="btn btn-icon btn-secondary" id="notif-btn" title="Alerts">
+        <i class="bi bi-bell"></i>
+        {% if stats.critical_vulns and stats.critical_vulns > 0 %}
+        <span style="position:absolute;top:4px;right:4px;width:8px;height:8px;background:var(--critical);border-radius:50%;"></span>
+        {% endif %}
+      </button>
+    </div>
+  </header>
+
+  <!-- Page Content -->
+  <main class="page-content" id="main-content">
+    <!-- Flash Messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div style="margin-bottom:1rem;">
+        {% for category, message in messages %}
+          <div class="alert alert-{{ 'critical' if category == 'danger' else category }}" style="animation: fade-in 0.3s ease;">
+            <i class="bi bi-{% if category == 'success' %}check-circle{% elif category == 'danger' %}exclamation-triangle{% elif category == 'warning' %}exclamation-circle{% else %}info-circle{% endif %}"></i>
+            {{ message }}
+          </div>
+        {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+<!-- ── Scripts ─────────────────────────────────────────── -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+
+<script>
+// ── Global Config ─────────────────────────────────────────
+const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+// ── Sidebar Toggle ────────────────────────────────────────
+document.getElementById('sidebar-toggle')?.addEventListener('click', () => {
+  const sidebar = document.getElementById('sidebar');
+  const main    = document.getElementById('main-content').parentElement;
+  sidebar.style.width = sidebar.style.width === '0px' ? '' : '0px';
+});
+
+// ── Chart.js Global Defaults ──────────────────────────────
+Chart.defaults.color = '#8892a4';
+Chart.defaults.borderColor = 'rgba(255,255,255,0.05)';
+Chart.defaults.font.family = "'Inter', sans-serif";
+Chart.defaults.font.size = 11;
+Chart.defaults.plugins.legend.labels.usePointStyle = true;
+Chart.defaults.plugins.legend.labels.pointStyleWidth = 8;
+Chart.defaults.plugins.tooltip.backgroundColor = '#1e2a42';
+Chart.defaults.plugins.tooltip.borderColor = 'rgba(255,255,255,0.1)';
+Chart.defaults.plugins.tooltip.borderWidth = 1;
+Chart.defaults.plugins.tooltip.padding = 10;
+Chart.defaults.plugins.tooltip.titleColor = '#e8eaf0';
+Chart.defaults.plugins.tooltip.bodyColor = '#8892a4';
+
+// ── Animated Counter ──────────────────────────────────────
+function animateCounter(el, target, duration = 1500) {
+  let start = 0;
+  const step = (timestamp) => {
+    if (!start) start = timestamp;
+    const progress = Math.min((timestamp - start) / duration, 1);
+    const eased = progress < 0.5
+      ? 4 * progress * progress * progress
+      : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+    el.textContent = Math.floor(eased * target).toLocaleString();
+    if (progress < 1) requestAnimationFrame(step);
+    else el.textContent = target.toLocaleString();
+  };
+  requestAnimationFrame(step);
+}
+
+// ── Generate Report ───────────────────────────────────────
+function generateReport(format = 'pdf') {
+  fetch('/api/reports/generate', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': CSRF_TOKEN
+    },
+    body: JSON.stringify({format})
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (d.success) showFlash(`Report generated: ${d.file}`, 'success');
+    else showFlash('Report generation failed', 'danger');
+  })
+  .catch(() => showFlash('Report generation failed', 'danger'));
+}
+
+// ── Flash Notification ─────────────────────────────────────
+function showFlash(msg, type = 'info') {
+  const div = document.createElement('div');
+  div.className = `flash-msg flash-${type}`;
+  const icons = {success: 'check-circle', danger: 'exclamation-triangle',
+                 warning: 'exclamation-circle', info: 'info-circle'};
+  div.innerHTML = `<i class="bi bi-${icons[type] || 'info-circle'}"></i>${msg}`;
+  const container = document.getElementById('flash-container') || (() => {
+    const c = document.createElement('div');
+    c.id = 'flash-container';
+    c.className = 'flash-container';
+    document.body.appendChild(c);
+    return c;
+  })();
+  container.appendChild(div);
+  setTimeout(() => div.remove(), 4000);
+}
+
+// ── Risk Ring Animator ─────────────────────────────────────
+function animateRiskRing(ringId, value, max = 100) {
+  const ring = document.getElementById(ringId);
+  if (!ring) return;
+  const r = 45, circ = 2 * Math.PI * r;
+  const offset = circ - (value / max) * circ;
+  ring.style.strokeDasharray = circ;
+  ring.style.strokeDashoffset = circ;
+  setTimeout(() => { ring.style.strokeDashoffset = offset; }, 100);
+  const color = value >= 75 ? '#ff2d55' : value >= 50 ? '#ff6b35' : value >= 25 ? '#ffd60a' : '#30d158';
+  ring.style.stroke = color;
+}
+
+// ── Auto-refresh scan status ───────────────────────────────
+function pollScanStatus(scanId, callback, interval = 3000) {
+  const timer = setInterval(async () => {
+    try {
+      const r = await fetch(`/api/scan/${scanId}/status`);
+      const data = await r.json();
+      if (data.status === 'completed' || data.status === 'failed') {
+        clearInterval(timer);
+        callback(data);
+      }
+    } catch (e) { clearInterval(timer); }
+  }, interval);
+  return timer;
+}
+
+// Animate all counters on page load
+window.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('[data-count]').forEach(el => {
+    const target = parseInt(el.dataset.count, 10);
+    if (!isNaN(target)) animateCounter(el, target);
+  });
+  document.querySelectorAll('[data-risk]').forEach(el => {
+    const ringId = el.dataset.ring;
+    const value  = parseFloat(el.dataset.risk);
+    if (ringId) animateRiskRing(ringId, value);
+  });
+});
+</script>
+
+{% block extra_js %}{% endblock %}
+<div class="flash-container" id="flash-container"></div>
+</body>
+</html>

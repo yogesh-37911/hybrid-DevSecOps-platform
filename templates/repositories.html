@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Repositories — HybridSecOps{% endblock %}
+{% block page_title %}Repository Management{% endblock %}
+{% block page_subtitle %}Monitored codebases and security posture{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-between align-center mb-4">
+  <div></div>
+  <button class="btn btn-primary" onclick="document.getElementById('addRepoModal').style.display='flex'">
+    <i class="bi bi-plus-lg"></i> Add Repository
+  </button>
+</div>
+
+{% if repositories %}
+<div class="grid-3 mb-4">
+  {% for repo in repositories %}
+  <div class="card" style="cursor:pointer;" onclick="window.location='{{ url_for('repos.detail', repo_id=repo.id) }}'">
+    <div class="card-header" style="border-bottom:none;padding-bottom:0.5rem;">
+      <div class="d-flex align-center gap-2">
+        <span style="font-size:1.2rem;">{% if repo.repo_type == 'github' %}🐱{% elif repo.repo_type == 'gitlab' %}🦊{% else %}🔧{% endif %}</span>
+        <div style="flex:1;min-width:0;">
+          <div class="truncate" style="font-weight:700;color:var(--text-primary);font-size:0.85rem;">{{ repo.name }}</div>
+          <div style="font-size:0.65rem;color:var(--text-muted);">{{ repo.language or 'Python' }} · {{ repo.framework or 'Flask' }}</div>
+        </div>
+        {% if repo.is_critical %}
+        <span style="font-size:0.6rem;padding:0.2em 0.5em;border-radius:4px;background:rgba(255,45,85,0.15);color:var(--critical);font-weight:700;">CRITICAL</span>
+        {% endif %}
+      </div>
+    </div>
+    <div class="card-body">
+      {% set risk = repo.risk_score or 0 %}
+      <!-- Risk Score -->
+      <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:1rem;">
+        <div>
+          <div style="font-size:0.6rem;color:var(--text-muted);margin-bottom:0.2rem;">AI RISK</div>
+          <div style="font-size:1.5rem;font-weight:800;color:{% if risk >= 75 %}var(--critical){% elif risk >= 50 %}var(--high){% elif risk >= 25 %}var(--medium){% else %}var(--low){% endif %};">{{ "%.0f"|format(risk) }}</div>
+        </div>
+        <div style="flex:1;">
+          <div class="progress-bar-wrap" style="height:8px;margin-bottom:0.5rem;">
+            <div class="progress-bar-fill" style="width:{{ risk }}%;background:{% if risk >= 75 %}var(--critical){% elif risk >= 50 %}var(--high){% elif risk >= 25 %}var(--medium){% else %}var(--low){% endif %};height:8px;"></div>
+          </div>
+          <div style="font-size:0.65rem;color:var(--text-muted);">{{ 'CRITICAL RISK' if risk >= 75 else 'HIGH RISK' if risk >= 50 else 'MEDIUM RISK' if risk >= 25 else 'LOW RISK' }}</div>
+        </div>
+      </div>
+
+      <!-- Severity mini bar -->
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0.4rem;text-align:center;margin-bottom:0.75rem;">
+        {% for sev, color, count in [
+          ('C', 'var(--critical)', repo.critical_count or 0),
+          ('H', 'var(--high)', repo.high_count or 0),
+          ('M', 'var(--medium)', repo.medium_count or 0),
+          ('L', 'var(--low)', repo.low_count or 0),
+        ] %}
+        <div style="padding:0.4rem;background:rgba(0,0,0,0.2);border-radius:6px;">
+          <div style="font-size:0.7rem;font-weight:700;color:{{ color }};">{{ count }}</div>
+          <div style="font-size:0.55rem;color:var(--text-muted);">{{ sev }}</div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="d-flex gap-2">
+        <form method="POST" action="{{ url_for('repos.trigger_scan', repo_id=repo.id) }}" onclick="event.stopPropagation();">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="scan_type" value="full">
+          <button type="submit" class="btn btn-primary btn-sm w-100">
+            <i class="bi bi-play-fill"></i> Run Scan
+          </button>
+        </form>
+        <a href="{{ url_for('repos.detail', repo_id=repo.id) }}" class="btn btn-secondary btn-sm" onclick="event.stopPropagation();">
+          <i class="bi bi-eye"></i>
+        </a>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card">
+  <div class="card-body">
+    <div class="empty-state">
+      <div class="empty-icon">📁</div>
+      <div class="empty-title">No repositories added yet</div>
+      <div class="empty-desc">Add your first repository to start scanning for vulnerabilities.</div>
+      <button class="btn btn-primary mt-4" onclick="document.getElementById('addRepoModal').style.display='flex'">
+        <i class="bi bi-plus-lg"></i> Add Repository
+      </button>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- ── Add Repository Modal ─────────────────────────────── -->
+<div class="modal-overlay" id="addRepoModal" style="display:none;" onclick="if(this===event.target)this.style.display='none'">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title">📁 Add Repository</div>
+      <span class="modal-close" onclick="document.getElementById('addRepoModal').style.display='none'">✕</span>
+    </div>
+    <div class="modal-body">
+      <form method="POST" action="{{ url_for('repos.create') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label">Repository Name *</label>
+            <input type="text" name="name" class="form-control" placeholder="my-flask-app" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Repository URL</label>
+            <input type="url" name="repo_url" class="form-control" placeholder="https://github.com/org/repo">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Language</label>
+            <select name="language" class="form-control">
+              <option>Python</option><option>JavaScript</option><option>Java</option><option>Go</option><option>PHP</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Framework</label>
+            <select name="framework" class="form-control">
+              <option>Flask</option><option>Django</option><option>FastAPI</option><option>Express</option><option>Spring</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Platform</label>
+            <select name="repo_type" class="form-control">
+              <option value="github">🐱 GitHub</option>
+              <option value="gitlab">🦊 GitLab</option>
+              <option value="jenkins">🔧 Jenkins</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Team</label>
+            <input type="text" name="team" class="form-control" placeholder="security-team">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Description</label>
+          <textarea name="description" class="form-control" rows="2" placeholder="Repository description..."></textarea>
+        </div>
+        <div class="form-group" style="display:flex;align-items:center;gap:0.5rem;">
+          <input type="checkbox" name="is_critical" id="is_critical" style="accent-color:var(--critical);">
+          <label for="is_critical" style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:0;cursor:pointer;">Mark as critical service</label>
+        </div>
+        <div class="d-flex gap-3 justify-between mt-4">
+          <button type="button" class="btn btn-secondary" onclick="document.getElementById('addRepoModal').style.display='none'">Cancel</button>
+          <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Add Repository</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

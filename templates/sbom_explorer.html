@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}SBOM Explorer — HybridSecOps{% endblock %}
+{% block page_title %}SBOM Explorer{% endblock %}
+{% block page_subtitle %}Software Bill of Materials · CycloneDX 1.5{% endblock %}
+
+{% block content %}
+<div class="card mb-4">
+  <div class="card-body" style="padding:0.85rem 1.25rem;">
+    <form method="GET" class="d-flex align-center gap-3">
+      <select name="repo_id" class="form-control" style="max-width:220px;">
+        <option value="">Select Repository...</option>
+        {% for repo in repos %}
+        <option value="{{ repo.id }}" {% if repo_id == repo.id %}selected{% endif %}>{{ repo.name }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-box"></i> Load SBOM</button>
+      {% if selected_repo %}
+      <a href="{{ url_for('sbom.export_sbom', repo_id=selected_repo.id) }}" class="btn btn-secondary btn-sm">
+        <i class="bi bi-download"></i> Export CycloneDX
+      </a>
+      {% endif %}
+    </form>
+  </div>
+</div>
+
+{% if selected_repo %}
+<div class="metric-grid mb-4" style="grid-template-columns:repeat(5,1fr);">
+  <div class="metric-card"><div class="metric-value" data-count="{{ stats.total }}">{{ stats.total }}</div><div class="metric-label">Components</div></div>
+  <div class="metric-card critical-card"><div class="metric-value" style="color:var(--critical)" data-count="{{ stats.vulnerable }}">{{ stats.vulnerable }}</div><div class="metric-label">Vulnerable</div></div>
+  <div class="metric-card"><div class="metric-value" data-count="{{ stats.direct }}">{{ stats.direct }}</div><div class="metric-label">Direct Deps</div></div>
+  <div class="metric-card"><div class="metric-value" data-count="{{ stats.transitive }}">{{ stats.transitive }}</div><div class="metric-label">Transitive</div></div>
+  <div class="metric-card"><div class="metric-value" data-count="{{ stats.total_cves }}">{{ stats.total_cves }}</div><div class="metric-label">Total CVEs</div></div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-title"><i class="bi bi-list-ul"></i> Components ({{ components|length }})</div>
+  </div>
+  <div class="table-container">
+    <table class="data-table">
+      <thead><tr><th>Package</th><th>Version</th><th>Type</th><th>PURL</th><th>Vulnerable</th><th>CVEs</th><th>Dep Type</th></tr></thead>
+      <tbody>
+        {% for comp in components %}
+        <tr>
+          <td class="primary font-600">{{ comp.component_name }}</td>
+          <td class="mono" style="font-size:0.75rem;">{{ comp.version or '—' }}</td>
+          <td style="font-size:0.72rem;color:var(--text-muted);">{{ comp.type or 'library' }}</td>
+          <td class="mono truncate" style="max-width:200px;font-size:0.65rem;color:var(--accent-cyan);" title="{{ comp.purl }}">{{ comp.purl or '—' }}</td>
+          <td>
+            {% if comp.is_vulnerable %}
+            <span style="font-size:0.7rem;color:var(--critical);font-weight:700;">⚠ YES</span>
+            {% else %}
+            <span style="font-size:0.7rem;color:var(--low);">✓ NO</span>
+            {% endif %}
+          </td>
+          <td>
+            <span style="font-weight:700;color:{% if comp.cve_count > 0 %}var(--critical){% else %}var(--text-muted){% endif %};">{{ comp.cve_count or 0 }}</span>
+          </td>
+          <td><span class="badge-status badge-{% if comp.is_transitive %}info{% else %}passed{% endif %}" style="font-size:0.65rem;">{{ 'Transitive' if comp.is_transitive else 'Direct' }}</span></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" style="padding:2rem;text-align:center;color:var(--text-muted);">No components found. Run a scan to generate SBOM data.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="card"><div class="card-body"><div class="empty-state"><div class="empty-icon">📦</div><div class="empty-title">Select a repository to view SBOM</div><div class="empty-desc">The Software Bill of Materials shows all dependencies and their security status.</div></div></div></div>
+{% endif %}
+{% endblock %}

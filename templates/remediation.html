@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Remediation Center — HybridSecOps{% endblock %}
+{% block page_title %}Remediation Center{% endblock %}
+{% block page_subtitle %}AI-generated remediation tickets and fix tracking{% endblock %}
+
+{% block content %}
+<div class="metric-grid mb-4" style="grid-template-columns:repeat(5,1fr);">
+  <div class="metric-card"><div class="metric-value" data-count="{{ stats.total }}">{{ stats.total }}</div><div class="metric-label">Total Tickets</div></div>
+  <div class="metric-card critical-card"><div class="metric-value" style="color:var(--critical)" data-count="{{ stats.critical }}">{{ stats.critical }}</div><div class="metric-label">Critical</div></div>
+  <div class="metric-card high-card"><div class="metric-value" style="color:var(--high)" data-count="{{ stats.high }}">{{ stats.high }}</div><div class="metric-label">High</div></div>
+  <div class="metric-card"><div class="metric-value" style="color:var(--medium)" data-count="{{ stats.open }}">{{ stats.open }}</div><div class="metric-label">Open</div></div>
+  <div class="metric-card success-card"><div class="metric-value" style="color:var(--low)" data-count="{{ stats.closed }}">{{ stats.closed }}</div><div class="metric-label">Closed</div></div>
+</div>
+
+<!-- Filters -->
+<div class="card mb-4">
+  <div class="card-body" style="padding:0.85rem 1.25rem;">
+    <form method="GET" class="d-flex align-center gap-3">
+      <select name="status" class="form-control" style="max-width:140px;">
+        <option value="">All Statuses</option>
+        <option value="open" {% if current_filters.status == 'open' %}selected{% endif %}>Open</option>
+        <option value="in_progress" {% if current_filters.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+        <option value="closed" {% if current_filters.status == 'closed' %}selected{% endif %}>Closed</option>
+      </select>
+      <select name="severity" class="form-control" style="max-width:130px;">
+        <option value="">All Severities</option>
+        {% for sev in ['CRITICAL','HIGH','MEDIUM','LOW'] %}
+        <option value="{{ sev }}" {% if current_filters.severity == sev %}selected{% endif %}>{{ sev }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-funnel"></i> Filter</button>
+    </form>
+  </div>
+</div>
+
+<!-- Tickets Table -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-title"><i class="bi bi-ticket-detailed"></i> Remediation Tickets ({{ tickets|length }})</div>
+  </div>
+  <div class="table-container">
+    <table class="data-table">
+      <thead>
+        <tr><th>Ticket</th><th>Severity</th><th>Title</th><th>Vulnerability</th><th>Status</th><th>Priority</th><th>Due Date</th><th>Est. Hours</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for ticket in tickets %}
+        <tr style="cursor:pointer;" onclick="window.location='{{ url_for('remediation.detail', ticket_id=ticket.id) }}'">
+          <td class="mono" style="font-size:0.7rem;color:var(--accent-blue);">{{ ticket.ticket_ref or '#'+ticket.id|string }}</td>
+          <td><span class="badge-severity badge-{{ ticket.severity or 'MEDIUM' }}">{{ ticket.severity or 'MEDIUM' }}</span></td>
+          <td class="primary truncate" style="max-width:250px;" title="{{ ticket.title }}">{{ ticket.title }}</td>
+          <td class="truncate" style="max-width:200px;font-size:0.75rem;color:var(--text-secondary);" title="{{ ticket.vuln_title }}">{{ ticket.vuln_title or '—' }}</td>
+          <td><span class="badge-status badge-{{ ticket.status }}">{{ ticket.status }}</span></td>
+          <td style="font-weight:700;color:{% if ticket.priority == 1 %}var(--critical){% elif ticket.priority == 2 %}var(--high){% else %}var(--medium){% endif %};">P{{ ticket.priority or 3 }}</td>
+          <td class="mono" style="font-size:0.72rem;">{{ ticket.due_date[:10] if ticket.due_date else '—' }}</td>
+          <td class="mono" style="font-size:0.72rem;">{{ ticket.estimated_hours or 2 }}h</td>
+          <td onclick="event.stopPropagation()">
+            <a href="{{ url_for('remediation.detail', ticket_id=ticket.id) }}" class="btn btn-secondary btn-sm btn-icon"><i class="bi bi-arrow-right"></i></a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" style="padding:3rem;text-align:center;">
+          <div class="empty-icon">🎯</div>
+          <div class="empty-title">No tickets found</div>
+          <div class="empty-desc">Run a scan to automatically generate remediation tickets for critical findings.</div>
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
